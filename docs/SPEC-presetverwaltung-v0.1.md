@@ -1,6 +1,6 @@
 # Spezifikation Preset-Verwaltung v0.1
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Der Bau von Phase 3 läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
+**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Gilt für Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows ist zurückgestellt (19.12.2026). Phase 3 lief ab dem 23.12.2026 und ist seit dem 25.12.2026 abgeschlossen (`PLAN-phase3.md`; beim Abschluss waren die Handtests dazu in Live und Logic nicht getestet).
 
 Was mit **(entschieden Vx)** oder **(entschieden K1)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“. Alles andere folgt aus `PLAN.md`, `PLAN-phase3.md`, den Entscheidungen vom 23.12.2026 oder freigegebenen Specs. Angaben zum Code sind mit Datei und Zeile belegt (Stand des Zweigs `docs/phase3-draft`; JUCE 9.0.7). Was eine DAW tut, lässt sich daraus nicht ablesen: Solche Aussagen heißen **Annahme** und haben einen Handtest in Abschnitt 13.
 
@@ -102,6 +102,7 @@ Regeln:
 - **Sie bleibt**, wenn Du so ein Preset lädst, änderst und unter neuem Namen speicherst: Der Klang stammt von der KI. Im Dialog „Speichern unter“ kannst Du sie abwählen; der Knopf dafür steht nur dort, wo der Klang die Marke hat. „Neu würfeln“ und „Initialisieren“ beginnen ohne sie, „Mutieren“ behält sie.
 - **Browser:** Gibt es mindestens ein Preset mit Marke, steht neben „Tags“ der Knopf **„von KI“**; er zeigt nur diese. Ohne ein solches Preset fehlt der Knopf, und ein vorher gewählter Filter wirkt nicht. In den Details steht die Marke in der Zeile mit Kategorie und Herkunft.
 - Sind schon 16 Tags belegt, weicht der letzte, der keine Kategorie ist.
+- Die Werks-Presets tragen die Marke nicht (Stand 29.12.2026).
 - Eine Datei, die schon vorher von Hand den Tag `ai` trug, gilt ab jetzt als markiert. Dateien werden dafür nie umgeschrieben.
 
 ## 4. Benutzerordner
@@ -248,7 +249,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 
 ## 10. Die Preset-Auswahl der DAW
 
-**Heute:** ein Programm „Default“, Umschalten tut nichts (`src/plugin/PluginProcessor.h:83-87`).
+**Vor Phase 3:** ein Programm „Default“, Umschalten tut nichts (`src/plugin/PluginProcessor.h:83-87`).
 
 **In JUCE nachgesehen** (`juce_audio_plugin_client`):
 
@@ -269,6 +270,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 - Die Liste ist für die ganze Lebenszeit einer Instanz unveränderlich. Damit darf `getProgramName` von jedem Thread kommen.
 - **Nummern sind für immer:** neue Presets nur hinten, nichts umsortieren oder löschen. Ein zurückgezogenes Preset behält seinen Platz. Ein Test vergleicht die Liste mit einer abgelegten Datei, wie `core/tests/host_param_ids.txt`.
 - **Reihenfolge (25.12.2026):** 1 bis 4 sind Kick, Bass, Arp, Pad. Danach folgen die 30 Presets der Bank, nach Kategorie wie im Browser (Abschnitt 3), in der Kategorie in der Reihenfolge von `presets/factory/bank.json` (Programme 5 bis 34). Ab der ersten Beta ist diese Reihenfolge für Hosts eingefroren. Am 28.12.2026 kamen 65 Presets dazu (Programme 35 bis 99), untereinander wieder nach Kategorie, in der Kategorie in der Reihenfolge der Hörmappe (nach Namen). Sie sind in keiner Beta enthalten, die Reihenfolge wird mit der nächsten Veröffentlichung fest. Weitere Presets kommen ans Ende, auch wenn ihre Kategorie weiter vorne steht. Der Browser sortiert unabhängig davon.
+- **Mehr als 127 Werks-Presets (Entscheidung Maxx, 28.12.2026, noch nicht gebaut):** Die Bank darf mehr als 127 Werks-Presets haben. Die DAW-Liste bleibt bei 128 Plätzen; Presets ohne Platz darin stehen nur im Preset-Browser von SQN. Stand 29.12.2026: 99 Werks-Presets, 28 Programmplätze sind frei, und `core/tests/preset_test.cpp` verlangt noch weniger als 128.
 - **Programm 0 heißt „Aktueller Klang“** und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
 - **Feste Länge (entschieden V18):** Die Liste hat immer 128 Plätze: Programm 0, danach die Werks-Presets, der Rest ist frei und tut nichts. **Warum:** Wüchse die Liste von 30 auf 100, verschöbe sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählte ein anderes Preset. Preis: leere Einträge in der DAW.
 - `setCurrentProgram` und `setStateInformation` können von einem anderen Thread kommen. Geladen wird immer auf dem Message-Thread; der Aufrufer wartet darauf höchstens 2 s und kehrt sonst zurück. Das Laden folgt, sobald der Message-Thread frei ist; bis dahin spielt der alte Klang, und Speichern liefert das zuletzt Geladene. **Warum:** Wartet der Host selbst auf den Aufrufer, hingen sonst beide für immer. Eine Programmwahl ist ein `SetPatch` mit denselben Regeln wie im Browser, ein Rückgängig-Schritt.

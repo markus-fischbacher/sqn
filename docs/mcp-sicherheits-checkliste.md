@@ -11,6 +11,8 @@
 
 Von 146 Zeilen sind 46 erfüllt, 31 teilweise, 2 offen und 67 nicht zutreffend. Darin steckt der Abschnitt „Do und Don’t“, der die Punkte davor wiederholt; ohne ihn sind es 40 erfüllt, 21 teilweise, 1 offen und 58 nicht zutreffend. Der Kern hält: nur `127.0.0.1`, Token bei jeder Anfrage, `Host`- und `Origin`-Prüfung, feste und kleine Werkzeugliste ohne Dateien, Programme oder Netz, Bestätigung ab Werk. Offen ist ein Lauf mit einem Werkzeug-Scanner. Die Abhängigkeiten sind am 27.12. einmal von Hand auf bekannte Lücken geprüft (Spec 13.17), automatisch prüft noch nichts. Die meisten Teilpunkte liegen an der Bauart (Plugin im DAW-Prozess, ein festes Token) oder beim KI-Programm. Das ist eine Selbstprüfung am Quelltext und mit Tests auf einem Mac, keine unabhängige Prüfung; Windows, Live und Logic waren nicht dabei.
 
+**Nachtrag 29.12.2026** (Bewertungen und Zählung oben nicht neu vorgenommen): Seit der Abschlussprüfung vom 27.12. (Spec 13.16) wird nach „Token erneuern“ auch eine schon angekommene Änderung oder ein Speichern mit `SQN-M001` abgelehnt; laufende Leseanfragen werden noch beantwortet. Die Angaben dazu bei M19 (Empfehlungen und B3) sind damit überholt. Seit dem 28.12. gibt es den Schalter „Nur Grundwerkzeuge“ (Spec 13.18), er ist in den Zeilen unten nicht bewertet.
+
 ## Was zu tun bleibt (Empfehlungen)
 
 | Punkte | Sache | Empfehlung |

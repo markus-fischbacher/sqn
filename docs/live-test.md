@@ -67,7 +67,7 @@ SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen
 | Schritte | Grund |
 | --- | --- |
 | 1.4, 1.5, 3.x, 4.x, 5.7, 5.8 | Plugin-Fenster, Tastatur, Tooltips |
-| 2.2–2.5 | Werks-Presets: SQN meldet dem Host nur ein Programm, Presets wählt man nur im Plugin |
+| 2.2–2.5 | Werks-Presets: `run.py` wählt sie in diesem Teil nicht; „Program“ (128 Plätze) prüft der Phase-3-Teil |
 | 2.6, 2.7, 10.x | Hörentscheidungen |
 | 6.x, 9.1–9.4, 9.6 | Datei-Dialoge im Plugin |
 | 7.x | Modus, Stimmen, Unison sind nicht automatisierbar; Pitch-Bend gibt es in Lives Skript-API nicht als Hüllkurve |
@@ -76,6 +76,6 @@ SQN_LIVETEST_DIR="$PWD/build/live-test/user" tools/live-test/cycle.sh --reopen
 
 Ideen, um davon noch etwas zu holen: pro Werks-Preset ein Rack nach demselben Muster (einmal von Hand speichern), das das Skript lädt; oder später ein Test-Hook im Plugin.
 
-## Nicht getestet
+## Stand der Läufe
 
-Der Code lief bisher nur gegen eine Attrappe von Live (Unit-Tests, `ctest` Test `sqn_live_test_tools`). Der erste echte Lauf kann an Details der Live-API scheitern (z. B. Aufnahme-Routing „Resampling“, Pfad der aufgenommenen Datei, Hüllkurven-API). Ebenfalls ungeprüft: ob Live eine Automations-Hüllkurve für einen Parameter *innerhalb* eines Racks anlegt. Falls nicht, meldet das Skript Schritt 5.6 als `manuell`; Ausweg dann: Master auf ein Rack-Makro legen und das Makro automatisieren. Fehlermeldungen stehen im Terminal und in Lives `Log.txt`.
+**29.12.2026:** Das Skript läuft gegen ein echtes Live; zuletzt am 28.12.2026, VST3 und AU ohne Fehler, auch Set speichern, Live neu starten und wieder öffnen (`PLAN-phase5.md`). Die Unit-Tests (`ctest` Test `sqn_live_test_tools`) laufen gegen eine Attrappe. Frühere Warnung vor dem ersten echten Lauf: Er kann an Details der Live-API scheitern (z. B. Aufnahme-Routing „Resampling“, Pfad der aufgenommenen Datei, Hüllkurven-API). Ebenfalls ungeprüft: ob Live eine Automations-Hüllkurve für einen Parameter *innerhalb* eines Racks anlegt. Falls nicht, meldet das Skript Schritt 5.6 als `manuell`; Ausweg dann: Master auf ein Rack-Makro legen und das Makro automatisieren. Fehlermeldungen stehen im Terminal und in Lives `Log.txt`.

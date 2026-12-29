@@ -238,7 +238,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 
 **Rückgängig (entschieden O16).** `undo` nimmt genau den obersten Schritt im Verlauf zurück, und nur, wenn er „Von MCP“ ist. Sonst `SQN-M015`. **Warum:** Die KI nimmt nie Deine Arbeit zurück. Ein Wiederholen-Werkzeug gibt es nicht. Gespeicherte Presets bleiben, Rückgängig betrifft nie Dateien.
 
-Knotenlagen (`SetNodePos`) bietet der Server nicht an, sie ändern den Klang nicht. `list_blocks`, `get_block`, `insert_block`, `roll_dice`, `list_presets` mit eigenen Presets und `save_preset` brauchen Teile aus Phase 3 (Baustein-Bibliothek, Würfel, Preset-Bibliothek), die noch nicht gebaut sind.
+Knotenlagen (`SetNodePos`) bietet der Server nicht an, sie ändern den Klang nicht. `list_blocks`, `get_block`, `insert_block`, `roll_dice`, `list_presets` mit eigenen Presets und `save_preset` brauchen Teile aus Phase 3 (Baustein-Bibliothek, Würfel, Preset-Bibliothek). *(Stand 29.12.2026: alle gebaut.)*
 
 `set_formula` nennt in der Antwort zusätzlich `slot` und `role`. **Warum:** Ein kleines Modell schrieb eine Hüllkurve in den Pitch-Slot und meldete Erfolg.
 
@@ -473,9 +473,9 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 - **„Verbindung einrichten“:** Schritt für Schritt, Adresse und Token zum Kopieren.
 - **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
-- **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name. Den Spurnamen holt der Code noch nicht ab.
+- **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name.
 - **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Der Master zählt nicht mit (Entscheidung von Maxx, 27.12.2026): Drehst Du nur am Master, bleibt der Vorschlag liegen, und Übernehmen lässt den Master, wie er dann steht. **Warum:** Er ist Deine Abhörlautstärke, die KI kann ihn nicht ändern. Nur ein Vorschlag für `undo` verfällt auch dann, denn er gilt nur, solange der Schritt der KI der letzte ist. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
-- **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf kennt heute keine Beschriftung (`Session::Entry`), das muss ergänzt werden. Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
+- **Undo:** Jede Anfrage ist ein Schritt „Von MCP“. Der Verlauf merkt sich das je Schritt (`Session::Entry::mcp`). Eine KI-Änderung leert wie jede Änderung den Wiederholen-Stapel.
 
 Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
 
@@ -483,7 +483,7 @@ Alle Texte der Oberfläche kommen aus der Texttabelle, deutsch und englisch.
 
 | Text | Quelle | Erzeugung |
 | --- | --- | --- |
-| Referenz, `get_reference` | `functions.json` | `core/tools/gen_reference.py` erweitern: heute fehlen `what` und `range` im erzeugten Katalog |
+| Referenz, `get_reference` | `functions.json` | `core/tools/gen_reference.py`; der erzeugte Katalog enthält auch `what` und `range` |
 | Fehlertexte, `hint` | `core/errors/*.json` plus neue Datei `errors_mcp.json` | `gen_errors.py` |
 | Einstellungen: Bereich, Standard | `settingInfo()` | zur Laufzeit ins `inputSchema` |
 | Werkzeugbeschreibungen (englisch, kurz: Einheiten und Bereiche, ohne Beispiel und Fehler-IDs, siehe 13.15) | neu: eine Datei `core/reference/mcp_tools.json` | derselbe Generatorweg |
@@ -566,7 +566,7 @@ Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt
 - Bestätigungsmodus stand als „Zu entscheiden“. **Erledigt** (O18), in `PLAN.md` vermerkt.
 - „Die KI kann den Limiter nicht aushebeln“ stimmt für die Befehlsschicht allein nicht. **Geregelt** (O10, 3.4): Der Server braucht eine eigene Sperre.
 - „Seit Revision n geändert“: Die Session führt kein Änderungsprotokoll. Es bleibt bei `if_revision` („hat sich etwas geändert?“).
-- „Von MCP“ im Verlauf: Beschriftungen fehlen in `Session` und müssen ergänzt werden.
+- „Von MCP“ im Verlauf: Beschriftungen fehlten in `Session`. *(Stand 29.12.2026: ergänzt, `Session::Entry::mcp`.)*
 
 **Bei der Freigabe entschieden (Maxx, 23.12.2026):** eigener Schalter „Ton an die KI senden“, Standard aus (5.2); der Master-Regler bleibt auch bei `load_patch` stehen (5).
 

@@ -14,8 +14,8 @@ Starten
   2. Im Ordner "Standalone" auf "Sine Qua Non.exe" doppelklicken.
   3. Windows SmartScreen warnt ("Der Computer wurde durch Windows geschützt"), weil die
      Datei nicht signiert ist. Klick auf "Weitere Informationen" und dann auf
-     "Trotzdem ausführen". Mach das nur mit Dateien aus dem Link, den Du von uns
-     bekommen hast.
+     "Trotzdem ausführen". Mach das nur mit Dateien von unserer Seite
+     github.com/markus-fischbacher/sqn/releases.
   Es ist keine Installation und kein VC++-Runtime-Paket nötig.
 
 Audio-Ausgabe wählen
@@ -59,7 +59,8 @@ Start
   1. Unzip the whole ZIP first (do not run anything from inside it).
   2. In the "Standalone" folder, double-click "Sine Qua Non.exe".
   3. Windows SmartScreen will warn you because the file is not signed. Click
-     "More info", then "Run anyway". Only do this with files from the link you got from us.
+     "More info", then "Run anyway". Only do this with files from
+     our page github.com/markus-fischbacher/sqn/releases.
   No installation and no VC++ redistributable is needed.
 
 Choosing the audio output

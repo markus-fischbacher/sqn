@@ -46,7 +46,7 @@ A ZIP `SQN-<version>-<build>-mac-arm64.zip` (SQN is short for Sine Qua Non, `<bu
 
 ## Why macOS warns you
 
-The beta is only ad-hoc signed and not notarized by Apple. macOS does not know the publisher and blocks downloaded files. Follow these steps only with files from the link we sent you.
+The beta is only ad-hoc signed and not notarized by Apple. macOS does not know the publisher and blocks downloaded files. Follow these steps only with files from our [Releases](https://github.com/markus-fischbacher/sqn/releases) page.
 
 ## Install from the ZIP
 

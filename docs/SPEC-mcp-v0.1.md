@@ -187,7 +187,7 @@ Beim Abbau wartet der Message-Thread nie auf einen Server-Thread, der auf ihn wa
 
 **Weg in die Session:**
 
-- Änderungen laufen über `SqnProcessor::execute()`, damit der Host Gesten sieht. Mehrere Befehle einer Anfrage werden ein `Batch`: alles oder nichts, ein Undo-Schritt.
+- Änderungen laufen über `SqnProcessor::execute()`, damit der Host Gesten sieht. Mehrere Befehle einer Anfrage werden ein `Batch`: alles oder nichts, ein Undo-Schritt. *(Stand 29.12.2026: Der Server ruft `SqnProcessor::execute()` nicht auf. `McpLink::execute` schließt eine offene Mausrad-Geste und führt den Befehl direkt an der `Session` aus, damit ein wartender Ladevorgang des Hosts die schon geprüfte Anfrage nicht überholt.)*
 - Zieht gerade jemand an einem Regler (`Session::inGesture()`), wird Schreiben mit `SQN-M009` abgelehnt. **Warum:** Sonst verschmilzt die KI-Änderung mit Deinem Undo-Schritt.
 - Ein Patch wird mit `parsePatch` und `makeSetPatch` geladen, wie in `SqnEditor::loadFile`. **Nicht** mit `Session::loadFromBytes`: das löscht den Verlauf.
 
@@ -220,7 +220,7 @@ Werkzeuge, die eine Instanz betreffen, verlangen `instance_id`; wer etwas änder
 | `list_presets` | `category?`, `text?`, `limit?`, `offset?` | Presets (Werk und Deine) sowie Vorlagen und ganze Klänge, je mit `id`, Name, Kategorie, Tags; was mitgeliefert ist, in einer eingegrenzten Liste auch mit Beschreibung | `PresetLibrary`, `builtinTemplates()` | R001, R008 |
 | `get_preset` | `id` aus der Liste | der ganze Patch dieses Eintrags, ohne ihn zu laden (13.11) | `PresetLibrary`, `serializePatch` | M010 |
 | `load_preset` | `id` aus der Liste | Änderung (rückgängig machbar) | `makeSetPatch` | M010, M014 |
-| `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F014, C, P, M014 |
+| `load_patch` | Patch-JSON | Änderung (rückgängig machbar) | `parsePatch`, `makeSetPatch` | F001–F016, C, P, M014 |
 | `save_preset` | `name`, `category?`, `tags?`, `description?`, `draft?`, `draft_id?`, `changes?` | gespeicherter Name und `clicks`, beim Entwurf auch Pegel und `draft_id` | `PresetLibrary`, `serializePatch`, `diceProbe` | R001–R004, R008, M004, M009, M011, M021, M022 |
 | `get_proposal` | `proposal_id` | wartet, übernommen, abgelehnt oder verfallen | neu (Abschnitt 7) | M005, M008 |
 | `render_preview` | `note?`, `velocity?`, `hold_seconds?`, `notes?`, `bpm?`, `macro_test?`, `include_picture?`, `include_audio?` (Standard `false`), `draft?`, `draft_id?`, `changes?`, `category?`, `preset_id?` | Messwerte immer, Bild und Ton nur auf Wunsch (5.2) | neu, aus `core/tools/render_lib.h` (`measure`) | M005, M009, M010, M011, M012, M018, M022 |
@@ -280,6 +280,8 @@ Zwei Arten ([Tools, Error Handling](https://modelcontextprotocol.io/specificatio
 | M023 | Werkzeug abgeschaltet: „Nur Grundwerkzeuge“ ist an (13.18) | 200 |
 
 M001–M004 erscheinen im Aktivitätsprotokoll; die Antwort selbst bleibt knapp.
+
+*(Stand 29.12.2026: Die Spalte „HTTP“ nennt den Fall, in dem die Anfrage schon am Server scheitert. M001, M003 und M004 kommen auch als Werkzeugfehler mit Status 200: nach dem Erneuern des Tokens (13.16), bei einer zu großen Antwort (13.17) und an den Grenzen von `save_preset`.)*
 
 **Grenzen für einen Client, der allein arbeitet (26.12.2026):** Die Fehler der Grenzen sagen, ob und wann er es noch einmal versuchen kann: `retry` (ja/nein) und `retry_after_seconds` im Fehler, bei HTTP 429 der Kopf `Retry-After`. **Warum:** Ohne Person am Rechner muss der Client selbst wissen, ob Warten hilft.
 
@@ -421,7 +423,7 @@ Die KI darf den aktuellen Patch oder einen eigenen Entwurf als **neues** Preset 
 | Beschreibung | Englisch, höchstens 1024 Zeichen; Steuerzeichen (außer Zeilenumbruch) und unsichtbare Zeichen werden entfernt. Ohne Angabe bleibt die vorhandene |
 | Autor und Lizenz | nicht setzbar; sie kommen aus dem geladenen Patch (V14) |
 | Schreiben | atomar über eine versteckte Zwischendatei; der letzte Schritt ersetzt nie eine vorhandene Datei, auch wenn sie gerade erst entstanden ist |
-| Grenzen | Datei höchstens 1 MiB; liegen schon 2000 Dateien im Ordner, lehnt MCP ab (`SQN-R008`), weil die neue Datei sonst unsichtbar bliebe. Schreibfehler: `SQN-R001`, `SQN-R002` |
+| Grenzen | Datei höchstens 1 MiB; liegen schon 2000 Dateien im Ordner, lehnt MCP ab (`SQN-R008`), weil die neue Datei sonst unsichtbar bliebe. Schreibfehler: `SQN-R001`, `SQN-R002`. *(Stand 29.12.2026: MCP hört schon 100 Dateien früher auf, ab 1900, und meldet dann `SQN-M004`; 13.6.)* |
 | Instanz | bleibt unverändert: kein neuer Name im Patch, kein Undo-Schritt, keine neue Revision |
 
 **Mit Bestätigungsmodus** wird auch das Speichern ein Vorschlag: Du siehst Name, Kategorie, Tags und Beschreibung, erst „Übernehmen“ schreibt die Datei. Der Name wird dann noch einmal geprüft. Hat sich der Patch inzwischen geändert, verfällt der Vorschlag. **Warum:** Eine Datei nimmt Rückgängig nicht zurück, das Löschen bleibt Deine Sache. Ohne Bestätigungsmodus wird sofort gespeichert und im Aktivitätsprotokoll vermerkt. Während eines Offline-Bounce gilt `save_preset` als Schreiben (`SQN-M009`).
@@ -471,7 +473,7 @@ Ressourcen wählt die Anwendung aus, Werkzeuge das Modell. Deshalb gibt es `get_
 - **Schalter „Ton an die KI senden“** daneben, Standard aus (entschieden, Maxx, 23.12.2026), siehe 5.2.
 - **Schalter „Nur Grundwerkzeuge“** darunter, Standard aus (E13), siehe 13.18. Er gilt wie die beiden anderen global je Installation und steht nie im Patch oder Projekt.
 - **„Verbindung einrichten“:** Schritt für Schritt, Adresse und Token zum Kopieren.
-- **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz.
+- **Anzeige** in der Kopfzeile: aus = nichts, an = klein, leuchtet bei Aktivität. Geänderte Knoten und Regler blinken kurz. *(Stand 29.12.2026: Der Knopf sitzt in der Statuszeile, Knoten und Regler blinken nicht; 13.6.)*
 - **Aktivitätsprotokoll:** Zeit, Client-Name, Werkzeug, Ergebnis. Auch abgelehnte Anfragen, gespeicherte Presets und ob Ton mitgeschickt wurde. Nur im Speicher, ohne Token.
 - **Anzeigename der Instanz** (entschieden O19): Spurname vom Host, sonst Patch-Name.
 - **Bestätigungsmodus** (entschieden O18): **Standard an.** Ausschalten kannst nur Du, und nur im Plugin. Eine Änderung wird ein **Vorschlag**. Das Werkzeug antwortet sofort mit `proposal_id` und „wartet“; der Client fragt mit `get_proposal` nach. **Warum:** Die Anfrage darf nicht minutenlang offen bleiben. Übernehmen geht nur im Plugin. Hat sich die Revision inzwischen geändert, verfällt der Vorschlag. Der Master zählt nicht mit (Entscheidung von Maxx, 27.12.2026): Drehst Du nur am Master, bleibt der Vorschlag liegen, und Übernehmen lässt den Master, wie er dann steht. **Warum:** Er ist Deine Abhörlautstärke, die KI kann ihn nicht ändern. Nur ein Vorschlag für `undo` verfällt auch dann, denn er gilt nur, solange der Schritt der KI der letzte ist. Das gilt für alles, was ändert oder speichert, auch `undo`, `roll_dice` (der fertige Wurf wartet) und `save_preset` ohne Entwurf. Ein Vorschlag, einen Entwurf zu speichern, verfällt nur durch die Zeit (5.3).
@@ -574,8 +576,8 @@ Maxx hat alle 20 Fragen am 23.12.2026 entschieden. Wo nichts anderes steht, gilt
 
 - Ob einzelne KI-Programme Audio aus einem Werkzeugergebnis an ihr Modell weitergeben, ignorieren oder als sehr langen Text zählen (dann könnte eine Probe ihre Grenze für Antworten sprengen).
 - Verhalten einzelner Clients bei 401 ohne OAuth-Angaben und bei statischem Token (außer Claude Code, das laut Doku eigene Header erlaubt).
-- Ob Claude Desktop lokale HTTP-Server direkt anbindet; Fundstellen Dritter sagen nein.
-- Ob der Inspector einen `Origin`-Header an unseren Server schickt.
+- Ob Claude Desktop lokale HTTP-Server direkt anbindet; Fundstellen Dritter sagen nein. *(Stand 29.12.2026: laut Doku nein, 13.1.)*
+- Ob der Inspector einen `Origin`-Header an unseren Server schickt. *(Stand 29.12.2026: die Kommandozeile nicht, 13.2; die Web-Oberfläche ist nicht probiert.)*
 - Ob Logic das AU in einem eigenen Prozess lädt und was das für „ein Server pro Prozess“ heißt.
 - Trockenlauf und Render außerhalb des Message-Threads: ob der Kern dafür frei von gemeinsamem Zustand ist.
 - Windows: Dateirechte für das Token, Firewall (Windows ist zurückgestellt).

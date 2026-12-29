@@ -1,10 +1,14 @@
 # SQN formula language – Specification v1.0
 
-English translation of `docs/SPEC-formelsprache-v1.0.md` as of commit 9a1dd54. The German version is authoritative.
+English translation of `docs/SPEC-formelsprache-v1.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.1.1 (20.12.2026, approved by Maxx on 20.12.2026). The language version in the patch remains 1.
+**Version:** 1.1.2 (21.12.2026), extended by the later dated entries below (1.1.1 approved by Maxx on 20.12.2026). This specification describes language version 1.
+
+### Editorial correction (29.12.2026)
+
+Statements brought in line with the code (version statement, references to sections, finished work packages, “Delete slot”). No rule changed.
 
 ### Weights of the cost rule (28.12.2026)
 
@@ -22,7 +26,7 @@ Slot off (bypass), requested by Maxx on 21.12.2026. The grammar, all inputs and 
 
 Mod wheel and sustain pedal (Phase 2, package 15), decided by Maxx on 20.12.2026. The grammar and all previous inputs do not change: **no existing patch changes, no hash changes**. A patch that does not use the new name sounds bit-identical as before (without pedal and without wheel in play there is no new computation step that changes a number).
 
-- New input `modwheel` (modulation wheel, MIDI CC 1, 0 to 1, smoothed). **The name is not `mod`**, because `mod(x, y)` is already a function and names of inputs and functions share one namespace (see open questions, item 1).
+- New input `modwheel` (modulation wheel, MIDI CC 1, 0 to 1, smoothed). **The name is not `mod`**, because `mod(x, y)` is already a function and names of inputs and functions share one namespace (see section “Decisions (Maxx, 20.12.2026): mod wheel and sustain, 1.1.1”, item 1).
 - New section “Mod wheel and sustain pedal (1.1.1)” with all rules: state “held by pedal” per voice, behaviour in Poly, Mono and Legato, voice stealing, unison, CC 120, 121 and 123, block independence.
 - The input `gate` stays 1 as long as the pedal holds a released key. No existing patch therefore needs a change for the pedal to work.
 - No new error IDs, no new host parameter (the parameter list stays frozen), patch format unchanged.
@@ -118,9 +122,9 @@ Clarifications on the function library, decided by Markus Fischbacher. No patch 
 This specification defines language version 1 of the SQN formula language: characters, grammar, inputs, functions, units per role and the computation rules from the math review. It is the Phase 0 result on which parser, validator and bytecode build, and has been approved since 19.12.2026.
 
 - **Sources:** PLAN.md (sections formula language, engine and role slots, mathematics review, host review, editorial review) and CLAUDE.md, as of 19.12.2026.
-- **State of the decisions:** All proposals of the draft (formerly marked as assumptions) are confirmed on 19.12.2026 and apply as rules. Section 5 lists them. All decisions are made.
+- **State of the decisions:** All proposals of the draft (formerly marked as assumptions) are confirmed on 19.12.2026 and apply as rules. The section “Decisions” lists them. All decisions are made.
 - **Why now:** Every later change to the language breaks saved patches and needs a migration. That is why everything that concerns patches is fixed before the first code.
-- **Language of the final version:** The German version is authoritative (decided on 19.12.2026). An English translation is only made when needed, at the latest before the first public release.
+- **Language of the final version:** The German version is authoritative (decided on 19.12.2026). An English translation is only made when needed, at the latest before the first public release; it is this file, `en/SPEC-formula-language-v1.0.md`.
 
 ## Terminology table
 
@@ -242,7 +246,7 @@ Comparisons are needed because the plan provides for piecewise formulas (roller 
 
 ### Function library (core)
 
-Every function is total: It delivers a finite number for every input (rules in section 4). Name, roles, unit, range, example and sentence in German and English are in the metadata from which reference, tooltips and MCP are generated.
+Every function is total: It delivers a finite number for every input (rules in the section “Computation rules and the 15 pitfalls”). Name, roles, unit, range, example and sentence in German and English are in the metadata from which reference, tooltips and MCP are generated.
 
 | Group | Functions |
 |---|---|
@@ -271,7 +275,7 @@ Every function is total: It delivers a finite number for every input (rules in s
 | `smoothstep(a, b, x)` | With `a == b` a hard step at `a`, with `b < a` the falling curve (division rule) | Never an error or NaN, and both directions are usable |
 | `mtof`, `ftom` | A4 is a setting of the plugin (name “Tuning A4”), default 440 Hz, not an input of the formula | One tuning applies to the whole instrument, not to a single formula |
 
-`tri`, `saw` and `sqr` are simple (naive) curves and not band-limited. Band-limited waves come as built-in functions with language version 2 (`SPEC-formelsprache-v2.0.md`, 23.12.2026).
+`tri`, `saw` and `sqr` are simple (naive) curves and not band-limited. Band-limited waves exist as built-in functions since language version 2 (`SPEC-formelsprache-v2.0.md`, 23.12.2026).
 
 ### Chaining and rates
 
@@ -289,7 +293,7 @@ Every function is total: It delivers a finite number for every input (rules in s
 These limits apply per slot (decided on 19.12.2026):
 
 - At most 256 nodes in the syntax tree, nesting depth 32, 32 intermediate values and 4096 characters.
-- At most 16 stateful operators per slot (error `SQN-P026`), because each one takes memory per voice. Measured on the product code (32 voices, 16 operators in every slot, 25 percent budget): 1.2 times the budget with a realistic slot mix, 1.5 times with 8 Osc slots and 3.0 to 3.1 times with 1 Osc plus 7 Shapers. So the limit of 16 does not protect the compute budget. The cost rule must count stateful operators (task of package 3).
+- At most 16 stateful operators per slot (error `SQN-P026`), because each one takes memory per voice. Measured on the product code (32 voices, 16 operators in every slot, 25 percent budget): 1.2 times the budget with a realistic slot mix, 1.5 times with 8 Osc slots and 3.0 to 3.1 times with 1 Osc plus 7 Shapers. So the limit of 16 does not protect the compute budget. The cost rule therefore counts stateful operators.
 - A call with the wrong number of arguments or an unknown name is a parser error with a suggestion of the closest matching name.
 
 **Why these limits:** They limit the translation time of parser and compiler, not the compute load. The measurement of the worst case showed that depth costs no compute time and a formula with 256 nodes needs at most about 8 intermediate values. The compute load is controlled by the cost rule in the next section.
@@ -393,7 +397,7 @@ For every formula, a voice held by the pedal looks **exactly like a pressed key*
 - **Same time:** Several events in the same sample run **in the order in which the host delivers them**. A note-off before a pedal-down in the same sample releases the voice, the reverse holds it. The core does not re-sort, otherwise the result would depend on the host.
 - **Deterministic offline:** `modwheel` (smoothing per sample) and the pedal state are pure functions of event list and sample rate. The same sequence delivers bit-identical output with block size 1, 128 or 2048 and on bounce. The test with random blocks covers CC 1, 64, 120, 121 and 123.
 - **Start of a bounce:** The plugin starts with wheel 0 and pedal up (see above). If the wheel or pedal in the project is already set before the start position, it is up to the host to send the state before the start (“chase”). The plugin does not guess it.
-- **Standalone app:** Events from a MIDI device apply as in the plugin. Because not every user has a wheel or pedal, see open questions, item 5.
+- **Standalone app:** Events from a MIDI device apply as in the plugin. Because not every user has a wheel or pedal, see section “Decisions (Maxx, 20.12.2026): mod wheel and sustain, 1.1.1”, item 5.
 - **By MIDI channel:** CC 1 and 64 apply to all channels alike (omni). Incoming MIDI data are **checked and limited** by the core (values 0 to 127, other controllers ignored, as before): The fuzz test `checkEvents` is extended by these controllers.
 
 ### Filter, unison and output stage (1.0.5)
@@ -562,7 +566,7 @@ Therefore the validator estimates the cost of a patch from its instructions befo
 
 **Safety factor and calibration:** The estimate shall not be below the measurement, otherwise there would be dropouts after all. It is set on 22 cases of the real engine (the ten cases of `sqn_bench --worst-case`, three cases with 16 state operators per slot, the three reference patches with variants and five typical patches). It is compared with the lowest of five measured values (the mean of nine runs per measured value; the computer is never completely idle, disturbances only make the measurement slower). Result: The estimate lies above the measurement in all 22 cases, most closely at 1.21 times, in the worst cases up to 1.6 times. The numbers and the measurement are in `core/README.md`; `sqn_bench --cost` repeats them. **Addendum 28.12.2026:** Measurement on further patches shows that those that compute almost only `pow` or `tan` reach the estimate or lie up to 5 % above it; at their limit they need about the whole budget of 25 %. The functions with new weights are priced at least twice as high as measured (`messwerte-phase5.md`, 1a). A test (`sqn_cost_tests`) pins the model numbers, so that a change of a weight is a deliberate decision.
 
-**Voice count:** Highest voice count of the patch = budget divided by the cost of one voice, rounded down, at least 1 and at most 32. At most as many voices are played as the smaller value of the setting “Voices” and this limit. The setting itself stays unchanged; if the patch becomes cheaper or the setting smaller, it applies again. If a patch changes to one with a smaller limit, the oldest voices yield with the 2 ms fade-out (as with every lowering of the voice count). The adjustment needs no memory and no lock.
+**Voice count:** Highest voice count of the patch = budget divided by the cost of one voice, rounded down, at least 1 and at most 32. Effects that are switched on take their share from the budget first (`SPEC-effects-v1.0.md`, section “8. Computing budget”). At most as many voices are played as the smaller value of the setting “Voices” and this limit. The setting itself stays unchanged; if the patch becomes cheaper or the setting smaller, it applies again. If a patch changes to one with a smaller limit, the oldest voices yield with the 2 ms fade-out (as with every lowering of the voice count). The adjustment needs no memory and no lock.
 
 **Message:** If the limit is smaller than the setting, SQN shows the patch **yellow** with the message `SQN-P034` (“Your patch is demanding: SQN plays at most N voices at the same time”). The message is a warning, not an error: The patch sounds as it is, only fewer voices play at the same time. With it the session (`Session::status().cost`) reports the cost per voice, the limit and whether it takes effect.
 
@@ -607,7 +611,7 @@ The node forms `out = gA · A + gB · B` with the weights `gA`, `gB` from the sm
 
 **Why two types (in simple words):** Two **independent** sounds (heartbeat and siren) do not add in volume but in power, that is, in the square. A straight blend (`1 − p` and `p`) would therefore drop by about 3 dB in the middle. With cosine and sine the sum of the squares always stays 1, the volume the same. Two **almost identical** sounds (the same sine with a different width) lie on top of each other after phase alignment and add in volume: there equal power would raise the middle by up to 3 dB, the straight blend stays equally loud. `mix` can be changed in the node (plan: “The user can switch”). `sin` and `cos` come from the own math library (bit-identical on Mac and Windows).
 
-**Same shape:** Two slots have the same shape if they have the same role and their syntax trees **differ only in numbers that have a knob** (section “Constants and knobs”). Numbers without a knob (0, 1, 2, exponents, pinned numbers) must be equal. The plan speaks of “the same block type”; blocks only exist with the science pack (Phase 3), therefore this checkable definition applies until then.
+**Same shape:** Two slots have the same shape if they have the same role and their syntax trees **differ only in numbers that have a knob** (section “Constants and knobs”). Numbers without a knob (all typed numbers that hang on no knob, also 0, 1, 2 and exponents) must be equal. The plan speaks of “the same block type”; this checkable definition applies also now that blocks exist (science pack, Phase 3).
 
 **Phase alignment (only Osc slots whose phase `ph` the node reads):** A slot that is not needed sleeps (section “Ends”). When an Osc slot wakes up, it takes over the **phase of the other input** (for the XY pad: of the input with the largest weight that is currently computing). After that both keep running with their own pitch source. **Why:** Two sines of the same pitch that start shifted against each other cancel out in the middle of the blend with a shift of half a turn. Because the phase is stored in turns (0 to 1), the alignment is a simple copy of the number. If there is no other running Osc input (for example the other one is a Shaper), the phase starts as at a note start.
 
@@ -650,7 +654,7 @@ Every node has a **level**: the largest slot number among its inputs (for nodes 
 
 - **The voice count never depends on the position.** The validator computes the **worst case**: In the crossfade both inputs count in full, in the XY pad all four, even if they sleep at one end. **Why:** If the voice count depended on the position, a control pulled to the middle would need more compute time than the budget allows, exactly the dropouts the cost rule is meant to prevent. The saving at the ends is real relief for the processor, but no reason for more voices.
 - **Parameter morph:** Slot A counts once, B only if something else reads it, A a second time if something else reads it (see above).
-- **The node itself:** a fixed surcharge per node and voice (mixing, smoothing, phase alignment), in the weights table in the core (`core/src/cost.cpp`) and **measured**, not estimated. Package 2 sets the number from the measurement; safety factor 1.15 and calibration apply unchanged. A control formula costs like a control-rate slot.
+- **The node itself:** a fixed surcharge per node and voice (mixing, smoothing, phase alignment), in the weights table in the core (`core/src/cost.cpp`) and **measured**, not estimated. Safety factor 1.15 and calibration apply unchanged. A control formula costs like a control-rate slot.
 - **Warning:** If a morph lowers the voice limit below the setting, the yellow message `SQN-P034` applies as before; a patch is rejected (`SQN-P033`) if one voice in the worst case exceeds the whole budget.
 
 #### NaN, infinity and errors
@@ -658,9 +662,9 @@ Every node has a **level**: the largest slot number among its inputs (for nodes 
 - Every input of the node is **limited to ±1e30 before mixing, NaN becomes 0** (like the sum in the output stage). **Why:** A slot can deliver up to the float limit; two such values added would be infinity, and infinity times weight 0 gives NaN.
 - A control formula with NaN sets the position to the last valid value (0 at note start); infinity is clamped to 0 to 1. The weights are always finite and at most 1.
 - If an input slot has a formula error, it delivers as before the last working version or 0, the node keeps computing. If a node itself has an error (`SQN-P036` to `SQN-P038`), it delivers 0 and the patch otherwise keeps running, as with every formula error.
-- If a patch changes during operation, the rule “patch swap” applies (section “Block independence”): running voices keep the old node, new notes the new one.
+- If a patch changes during operation, the rule “patch swap” applies (section “Block independence”): running voices keep the old node, new notes the new one. For the change of a whole patch the exception from “Mod wheel and sustain pedal (1.1.1)”, rule 14 applies.
 
-#### New error IDs (decided; texts and help pages come with the catalog in package 2)
+#### New error IDs (decided; texts and help pages are in the catalog)
 
 | ID | Meaning |
 |---|---|
@@ -669,7 +673,7 @@ Every node has a **level**: the largest slot number among its inputs (for nodes 
 | `SQN-P038` | Parameter morph: the slots do not have the same shape |
 | `SQN-P039` | Control formula of the node invalid (error in the text; position stays as last) |
 
-Document rules (input points to a slot that does not exist; deleting a slot that a node reads) get the next free `SQN-C` numbers. A slot that a node reads cannot be deleted until the node no longer needs it; the user interface offers to delete the node along with it. **Why:** As with bindings, no automation and no morph shall be lost silently.
+Document rules (input points to a slot that does not exist; deleting a slot that a node reads) have their own `SQN-C` numbers (`SQN-C025` to `SQN-C027`). A slot that a node reads cannot be deleted until the node no longer needs it. In the canvas, “Delete slot” from `SPEC-oberflaeche-v1.0.md` applies since 25.12.2026: if the input of the node can move to another source, the slot is deleted; otherwise nothing is deleted and the message names the node. **Why:** As with bindings, no automation and no morph shall be lost silently.
 
 #### Decisions (Maxx, 20.12.2026)
 

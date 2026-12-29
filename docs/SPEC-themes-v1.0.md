@@ -2,6 +2,7 @@
 
 **Status:** Freigegeben (Maxx, 20.12.2026), umgesetzt in Phase 2, Paket 3 (Abweichungen und Ergänzungen: Abschnitt „Umsetzung“ am Ende).
 **Format-Version:** 1.
+**Redaktionelle Korrektur (29.12.2026):** Angaben an den Stand des Codes angeglichen, keine Regel geändert.
 **Quellen:** `PLAN.md` (Abschnitt „Themes“, Review „Bedienung und Oberfläche“), die drei Mockups `look-a-neon-cyber.html`, `look-b-industrial.html`, `look-c-oszilloskop.html` und `src/plugin/Ui.h` (heutige Farben).
 
 ## 1. Wofür das Format da ist
@@ -57,7 +58,7 @@ Die Mockups bestehen aus etwa 35 Werten je Theme. Die Auswertung der drei Dateie
 | `warn` | Farbe | Status „Warnung“ | `#FFD23F` | `#FFC400` | `#FFB02E` |
 | `error` | Farbe | Status „Fehler“, Fehlerunterstrich | `#FF6B8A` | `#FF4A1C` | `#FF6B5F` |
 
-Herkunft: Alle Werte außer den markierten stehen in den Mockups. `warn` und `error` von Neon Cyber stammen aus `Ui.h`. Die Zuordnung der Signalfarben zu Audio, Tonhöhe, Steuerung ist aus der Verwendung in den Mockups abgeleitet . Industrial hat nur zwei Akzentfarben; die dritte Signalfarbe ist Weiß, was unproblematisch ist, weil der Signaltyp ohnehin über Linienstil und Port-Form erkennbar bleibt.
+Herkunft: Die Werte stammen aus den Mockups; wo dort ein Wert fehlt (Abschnitt 1), ist er ergänzt. `warn` und `error` von Neon Cyber stammen aus `Ui.h`. Die Zuordnung der Signalfarben zu Audio, Tonhöhe, Steuerung ist aus der Verwendung in den Mockups abgeleitet. Industrial hat nur zwei Akzentfarben; die dritte Signalfarbe ist Weiß, was unproblematisch ist, weil der Signaltyp ohnehin über Linienstil und Port-Form erkennbar bleibt.
 
 **Kontrast (gemessen an `bg`, WCAG-Formel):** Text mindestens 16,9 : 1, `dim` 7,5 bis 8,8 : 1, alle Signalfarben mindestens 5,6 : 1, `onAccent` auf `accent` mindestens 11,8 : 1. Alle drei Themes erfüllen also die Regel „Text 4,5 : 1, Anzeigen und Griffe 3 : 1“. `line` hat nur 1,5 bis 2,2 : 1 und ist deshalb als reine Dekoration ausgenommen.
 
@@ -115,7 +116,7 @@ Fünf Schalter decken die Unterschiede ab, die Farben nicht erklären.
 | `signalDots` | `true`, `false` | `true` | `false` | `true` |
 | `decoration` | `none`, `hazardStripes` | `none` | `hazardStripes` | `none` |
 
-Bedeutung: `signalDots` sind die Punkte, die das Signal auf einem Kabel zeigen. Sie wandern nur, wenn etwas klingt, und nur auf Kabeln mit Signalfluss, sonst stehen sie still (Maxx, 23.12.2026; Regel in `SPEC-oberflaeche` Abschnitt 6). `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise .
+Bedeutung: `signalDots` sind die Punkte, die das Signal auf einem Kabel zeigen. Sie wandern nur, wenn etwas klingt, und nur auf Kabeln mit Signalfluss, sonst stehen sie still (Maxx, 23.12.2026; Regel in `SPEC-oberflaeche` Abschnitt 6). `hazardStripes` sind die gelb-schwarzen Warnstreifen (im Mockup unter dem gewählten Knoten, `accent` und `#111`). Die Zuweisung von `nodeHead` und `wireEnds` je Theme ist aus dem Charakter in `PLAN.md` abgeleitet, die Mockups zeigen sie nur teilweise.
 
 ### 3.6 Glow (`glow`)
 
@@ -160,7 +161,7 @@ Grundsatz: **Ein kaputtes Theme darf das Plugin nie zum Absturz bringen und nie 
 | `SQN-T004` | Einzelner Token fehlt, hat falschen Typ, ist keine gültige Farbe oder liegt außerhalb der Grenzen | **Nur dieser Token** nimmt den Wert von Neon Cyber (Zahlen außerhalb der Grenzen werden auf die Grenze gesetzt). Das Theme wird angeboten und trägt ein Warnzeichen. Meldung nennt den Token. |
 | `SQN-T005` | `fonts` nennt eine Schrift, die nicht gebündelt ist | Dieser Token nimmt die Schrift von Neon Cyber. Meldung nennt die erlaubten Namen. |
 | `SQN-T006` | Unbekanntes Feld, unbekannter Wert eines Stil-Schalters | Unbekanntes Feld wird ignoriert (Hinweis). Unbekannter Schalterwert nimmt den Wert von Neon Cyber. |
-| `SQN-T007` | Kontrast zu niedrig (Text oder Syntaxfarbe unter 4,5 : 1 auf `field`/`bg`/`panel`, `signal*`, `handle`, `accent` unter 3 : 1 auf `bg`) | Das Theme wird **trotzdem angewendet** und trägt ein Warnzeichen mit Liste der Paare. `line` ist ausgenommen. **Warum nicht ablehnen:** Der Prüfer meldet, entscheidet aber nicht über Geschmack . |
+| `SQN-T007` | Kontrast zu niedrig (Text oder Syntaxfarbe unter 4,5 : 1 auf `field`/`bg`/`panel`, `signal*`, `handle`, `accent` unter 3 : 1 auf `bg`) | Das Theme wird **trotzdem angewendet** und trägt ein Warnzeichen mit Liste der Paare. `line` ist ausgenommen. **Warum nicht ablehnen:** Der Prüfer meldet, entscheidet aber nicht über Geschmack. |
 | `SQN-T008` | Mitgeliefertes Theme selbst ist beim Start ungültig (Programmierfehler) | Fest eingebaute Notwerte für Neon Cyber im Code, damit auch dann ein lesbares Fenster erscheint; ein Test in CI verhindert, dass es dazu kommt. |
 
 - **Wo die Meldung steht:** In der Theme-Auswahl neben dem betroffenen Theme (Warnzeichen, Klick zeigt Text mit „Hilfe“) und in der Statuszeile beim Wechsel. Nie als modaler Dialog, der den Host blockiert.
@@ -209,6 +210,6 @@ Was beim Bau anders oder genauer ist als im Entwurf, und warum:
 7. **Meldungen mit Hilfe:** Die Statuszeile zeigt sie 12 Sekunden lang in der Warnfarbe mit dem Knopf „Hilfe“; das Menü der Theme-Auswahl listet alle Meldungen aller Themes unter „Hinweise zu Themes“, ein Klick zeigt sie erneut. Themes mit Meldungen tragen im Menü ein Warnzeichen.
 8. **Einstellungsdatei:** `~/Library/Klirrwerk/SQN/settings.xml` (Schlüssel `theme`, `themeFile`, `glow`; Paket 4 hängt die Sprache an). Die Umgebungsvariable `SQN_USER_DIR` ersetzt den Ordner `Klirrwerk/SQN` (Tests, Screenshots).
 9. **Schriften:** Die gebündelten Schriften haben keine Kursivschnitte; kursiver Text der Hilfeseiten erscheint aufrecht. `sizeBody` skaliert alle Schriftgrößen der Oberfläche (Grundgröße 12 = Faktor 1), `sizeLabel` bestimmt die Größe kleiner Beschriftungen.
-10. **Glow:** Der Zwischenspeicher (`GlowCache` in `src/plugin/ThemeDraw.h`) ist fertig und im Einsatz an Pegelanzeige und Clip-Lampe; der Aus-Schalter („Aus / Schwach / Voll“) steht im Theme-Menü. Kurven und Kabel (Pakete 7 und 8) benutzen dieselbe Klasse. Die Werte `halo` und `selection` und die Stil-Schalter `nodeHead`, `wireEnds`, `signalDots` sowie die Maße `curveWidth` und `wireWidth` sind geladen und geprüft, werden aber erst vom Canvas und der Kurvenanzeige gezeichnet (noch nichts zu zeichnen). Hintergrundmuster (`background`) und Warnstreifen (`decoration`) sind schon sichtbar.
-11. **Kopfzeile:** Der Theme-Knopf zeigt den Namen erst ab 1200 Punkten Breite (bis zum 24.12.2026: 1100; dort blieb für den Master-Schieber kein Platz), darunter nur „Theme“ (die Kopfzeile ist bei 800 Punkten voll; das kompakte Layout kommt in Paket 9).
+10. **Glow:** Der Zwischenspeicher (`GlowCache` in `src/plugin/ThemeDraw.h`) ist fertig und im Einsatz an Pegelanzeige und Clip-Lampe; der Aus-Schalter („Aus / Schwach / Voll“) steht im Theme-Menü. Kurven und Kabel (Pakete 7 und 8) benutzen dieselbe Klasse. Die Werte `halo` und `selection` und die Stil-Schalter `nodeHead`, `wireEnds`, `signalDots` sowie die Maße `curveWidth` und `wireWidth` sind geladen und geprüft, werden aber erst vom Canvas und der Kurvenanzeige gezeichnet (noch nichts zu zeichnen). Hintergrundmuster (`background`) und Warnstreifen (`decoration`) sind schon sichtbar. *(Stand 29.12.2026: Canvas und Kurvenanzeige sind gebaut und zeichnen diese Werte.)*
+11. **Kopfzeile:** Der Theme-Knopf zeigt den Namen erst ab 1200 Punkten Breite (bis zum 24.12.2026: 1100; dort blieb für den Master-Schieber kein Platz), darunter nur „Theme“ (die Kopfzeile ist bei 800 Punkten voll; das kompakte Layout kommt in Paket 9). *(Stand 29.12.2026: Im kompakten Layout, unter 960×600, zeigt der Knopf nur sein Symbol.)*
 12. **Tests:** `sqn_theme_tests` (Kern: Format, Token-Ausweichwerte, Fuzz, Katalog, Kontrast der drei mitgelieferten Themes), `sqn_error_catalog_tests` (Beispiele T001–T007), `sqn_ui_tests_de/en` (alles je Theme, Wechsel im laufenden Fenster, Benutzer-Themes, Ausweichregeln, Glow, Schriften), `sqn_no_hardcoded_colours` (Quelltext-Prüfung).

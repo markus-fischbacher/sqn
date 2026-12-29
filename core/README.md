@@ -3,14 +3,15 @@
 JUCE-free C++20 library: formula parser and checker, bytecode compiler, two executors (per-sample reference and
 block/SIMD-friendly), own deterministic math, oversampling and ADAA, and a small voice engine. Taken over from the
 Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour change. Language spec:
-[`docs/SPEC-formelsprache-v1.0.md`](../docs/SPEC-formelsprache-v1.0.md) (German, authoritative).
+[`docs/SPEC-formelsprache-v1.0.md`](../docs/SPEC-formelsprache-v1.0.md), language version 2 in
+[`docs/SPEC-formelsprache-v2.0.md`](../docs/SPEC-formelsprache-v2.0.md) (German, authoritative).
 
 ## Layout
 
 | Path | Content |
 | --- | --- |
 | `include/sqn/` | public headers, included as `#include "sqn/engine.h"` |
-| `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `scale`, `patches`, `document`, `commands`, `session`) |
+| `src/` | implementation (`formula`, `exec`, `engine`, `cost`, `scale`, `patches`, `document`, `commands`, `session`, patch file, canvas graph, effects, dice, blocks, presets, themes and more) |
 | `tests/` | `sqn_patch_change_tests`: whole-patch changes under held notes, edits that never wait (patch swap below); `sqn_cost_tests` (cost rule), `sqn_core_tests` (ctest): unit, fuzz, determinism, no-allocation, executor equality, block-size independence; `sqn_voices_tests`: voices, modes, glide, pitch bend, tuning, beat counter, events; `sqn_sound_tests`: filter response, unison, output stage, limiter, automatic oversampling; `sqn_sustain_tests`: mod wheel and sustain pedal (CC 1, 64, 120, 121, 123), pedal state per voice, Mono/Legato stack, steal order, block independence; `sqn_noteindex_tests`: scale table, Note-Index pitch rules, block independence; `sqn_measure_tests`: level, DC, clicks, sample rates, block sizes, aliasing sweep, reference renders (`tests/renders/`); `sqn_effects_tests`: chorus, delay, reverb (bypass, block sizes, fuzz, tails, switching clicks, tempo sync, levels, patch file, cost); `sqn_rtsan_tests`: process() in a real-time scope (RealtimeSanitizer with `-DSQN_RTSAN=ON`, clang >= 20) |
 | `bench/` | `sqn_bench`: CPU benchmark, aliasing measurement, render hashes |
 | `tools/` | `sqn_levels` (preset level normalization), `design_halfband.py` (halfband filter design), `gen_errors.py` (error catalogue generator), `sqn_render` (offline render CLI: patch + note script to WAV + report) with `render_lib.h` (renderer, BS.1770 loudness, true peak, WAV writer; also used by the measurement tests), `sqn_dice_net_run` + `dice_net_report.py` (the 10 000 throws through the dice safety net), `sqn_dice_hoermappe` |
@@ -18,7 +19,7 @@ Phase 0 prototype (`prototypes/interpreter/`, history kept) without behaviour ch
 | `include/sqn/mcp/`, `src/mcp/` | the MCP server without JUCE (library `sqn_mcp`, `docs/SPEC-mcp-v0.1.md`): HTTP, protocol, tools, token, sockets; `sqn_mcp_tests`, `sqn_mcp_tool_tests`, `sqn_mcp_fuzz_run`; tool texts in `reference/mcp_tools.json` (`tools/gen_mcp_tools.py`) |
 | `fuzz/` | fuzzing: seeded generator run (`sqn_fuzz_run`, ctest) and libFuzzer harness |
 
-Targets: `sqn_core` (static library, alias `sqn::core`), `sqn_core_tests`, `sqn_bench`.
+Main targets: `sqn_core` (static library, alias `sqn::core`), `sqn_core_tests`, `sqn_bench`; `CMakeLists.txt` has all test and tool targets.
 
 ## Build, test, bench
 
@@ -59,7 +60,7 @@ and `Patch::maxVoices`. The estimate is a deterministic model (no clock, no mach
 the reference machine (M3 Pro, 48 kHz)**. Budget: 32 voices at 48 kHz / 128 samples under 25 % of one core = 5208 ns per output sample for all
 voices (`cost::kBudget`).
 
-- `cost = 1.15 * (voice 5.0 + audio slots 2.2 + control slots 0.6 + filter 9.0 + unison crossover 7.5 + instruction weights)`. An audio-rate
+- `cost = 1.15 * (voice 5.0 + audio slots 2.2 + control slots 0.6 + filter 9.0 + unison crossover 7.5 + Note-Index 1.0 + morph nodes and pad + instruction weights)`. An audio-rate
   instruction counts its weight per sample, in a Shaper at oversampling N N times (plus the halfband chain 3.0 / 7.5 / 27.5 ns and 3.5 / 5.8 / 8.0 ns per
   audio-rate slot it reads at 2x / 4x / 8x). A control-rate instruction counts its per-tick weight divided by the control period (32).
 - Weights per instruction: `opCost(Op)` in `cost.cpp` (audio, control). Stateful operators have +50 % over the measured probe (state and delay rings fall out of the cache).
@@ -125,7 +126,7 @@ Operators `noise() pink() randstep(rate) logistic(r, rate) lorenz(freq) phasor(f
 
 - **Golden values:** `tools/ref_operators_v2.py` is an independent Python reimplementation; it writes `tests/operators_v2_golden.inc` (ctest `sqn_operators_v2_golden` checks that they agree), `sqn_operators_v2_tests` compares bit for bit. `tools/design_pink.py` checks (and with `--fit` re-derives) the values of the pink filter.
 - **Patches:** `languageVersion` 2 is written only while a formula or control formula calls one of the names. A version 1 file that already had such a call (a typo then) keeps it unknown until another formula uses one (`Document::version1Formulas`).
-- **Memory:** `OpState` grew from 48 to 112 bytes (seed, counter, 7 doubles); 16 operators x 16 units per voice, preallocated with the voice pool.
+- **Memory:** `OpState` grew from 48 to 120 bytes (seed, counter, 7 doubles); 16 operators x 16 units per voice, preallocated with the voice pool.
 - **Cost** (`sqn_bench --cost-ops`, Apple M3 Pro, worst arguments, four runs; table value = measurement + 50 %):
 
 | Operator | audio, ns per voice and sample: measured / table | control, ns per tick: measured / table |
@@ -144,9 +145,9 @@ A patch whose only expensive part is `lorenz` keeps 32 voices with one or two ca
 Operators `blsaw(ph) blsqr(ph, width) bltri(ph)`, spec section 5. Code: `include/sqn/waves.h` (reading), `src/waves.cpp` (the tables).
 
 - **Tables:** 28 per wave with 1 to 1024 harmonics, 4096 floats each, saw and triangle: 918 532 bytes, shared by all voices and plugin instances. Built by the first `compileFormula` that uses a wave (about 10 to 20 ms on an M3 Pro), never on the audio thread; a plugin scan and a patch without these waves pay nothing.
-- **Damping (L12, a start value):** one line, `waves::dampedAbove` (and its copy in `tools/ref_operators_v2.py`, then regenerate the golden file). Listening material for the three variants: `tools/hoermappe_wellen.sh` writes `build/hoermappe-wellen/`.
+- **Damping (L12, confirmed by ear on 2026-12-24):** one line, `waves::dampedAbove` (and its copy in `tools/ref_operators_v2.py`, then regenerate the golden file). Listening material for the three variants: `tools/hoermappe_wellen.sh` writes `build/hoermappe-wellen/`.
 - **Measured** (`sqn_waves_tests`, 48 kHz): strongest alias of a held note at most -92 dB, everything but the wanted harmonics while gliding 10 Hz to 12 kHz at most -85 dB (goal -60 dB).
-- **Known from the spec:** at q = 1024 (about 19.5 Hz) the output jumps by up to 0.17 (the last table instead of the one below); a phase jump reads a table with few harmonics for that one sample; `blsqr` falls from `2 * width - 1` to 0 above the limit.
+- **Known from the spec:** between q = 1024 and 1280 (about 19.5 to 15.6 Hz) the two largest tables are crossfaded (L19); a hard phase jump does not count as a high tone, the last frequency is held for that one sample (L18); `blsqr` falls from `2 * width - 1` to 0 above the limit.
 - **Cost** (`sqn_bench --cost-ops`, Apple M3 Pro, three runs, steady and jumping phase): blsaw 6.1, blsqr 9.1, bltri 6.1 ns per voice and sample; table values are 50 % higher.
 
 ## Voices, modes, host transport (package 4, step a)
@@ -156,7 +157,7 @@ Operators `blsaw(ph) blsqr(ph, width) bltri(ph)`, spec section 5. Code: `include
 - **Mod wheel and sustain pedal** (SPEC 1.1.1): events `ModWheel` (CC 1) and `Sustain` (CC 64) carry the raw MIDI value 0..127 (clamped, NaN = 0), plus `AllSoundOff` (CC 120), `AllNotesOff` (CC 123) and `ResetControllers` (CC 121). `modwheel` is smoothed per sample (10 ms), one state for all voices; a voice the pedal holds keeps `gate` = 1 and `t_off` = 0 (`VoiceInfo::sustained`). Immediate API: `modWheel(v)`, `sustainPedal(v)`, `allSoundOff()`, `resetControllers()`. **Panic:** `requestPanic()` (any thread, atomic counter) does what CC 120 does and additionally fades the effects output out in 30 ms and clears the effect buffers (`EffectsChain::clear()`); CC 120 keeps the tails.
 - **Settings** (any thread, atomics, no allocation; taken over once at the start of every `process()` call): `setVoiceMode(Poly|Mono|Legato)`, `setGlideTime(s)`, `setPitchBendRange(semitones)`, `setTuning(a4Hz)`, `setPolyphony(1..)`. Out-of-range values are clamped, NaN is ignored. Lowering the polyphony fades the oldest voices out at once (2 ms).
 - **Events:** `process(l, r, n, const HostInfo*, const MidiEvent* events, int numEvents)`; events sorted by offset, applied at their exact sample (the block is split there). `noteOn/noteOff/allNotesOff/pitchBend` are the immediate form (same thread as `process()`). A NoteOn with velocity 0 is a NoteOff; notes are clamped to 0..127.
-- **Voice limit:** the oldest voices yield with a fade of exactly 2 ms in samples (96 at 48 kHz), independent of the block size.
+- **Voice limit:** the oldest voices yield (released ones first, then those only the pedal holds, then played ones) with a fade of exactly 2 ms in samples (96 at 48 kHz), independent of the block size.
 - **Mono/Legato:** note stack with last-note priority; Legato glides `freq` (constant time, linear in semitones) and keeps `t`, `gate` and all operator state running. Only Legato glides.
 - **Pitch bend:** smoothed with a one-pole filter (about 5 ms), settles exactly on the target. `freq = A4 * 2^((semis + bend - 69) / 12)`.
 - **Tuning A4:** `ExecContext::a4` reaches `mtof`/`ftom` in both executors (so they are never constant-folded); `freq` uses the same value. Changing it while playing steps the pitch.
@@ -168,7 +169,7 @@ Operators `blsaw(ph) blsqr(ph, width) bltri(ph)`, spec section 5. Code: `include
 Spec details (German, authoritative): [SPEC, "Filter, Unison und Ausgangsstufe" and "Automatischer Oversampling-Faktor"](../docs/SPEC-formelsprache-v1.0.md).
 
 - **Filter:** TPT state-variable filter (Zavalishin), type per patch (`PatchDef::filterType`: low-, high-, band-pass; band-pass is 1 at the cutoff). Cutoff from the Filter slot in semitones relative to the note, 20 Hz to 0.45 x sample rate, control-rate ramps. Resonance 0..1 gives damping `k = 2 - 2 min(res, 0.98)` (Q 0.5 to 25, never self-oscillating). Measured (`sqn_sound_tests`): gain at the cutoff is exactly 1/k (band-pass 1) at 44.1, 48 and 96 kHz (deviation < 0.001 dB), one octave either side within 0.3 dB of the analog response.
-- **Unison:** 1 to 8 voices per note (count toward the polyphony), detune 0..100 cents (total spread), width 0..1, level 1/sqrt(N), constant-power pan. Values come from the patch or from `Synth::setUnison(voices, cents, width)` (atomic, taken over once per `process()`, for new notes; `useUnisonFromPatch()` gives control back). Start phases: fixed table per unison index (not random, not history dependent); evenly spaced phases would cancel at zero detune. With width > 0 each voice goes through a Linkwitz-Riley crossover at 120 Hz (4th order): the low part is added to both channels equally, only the high part is panned. Measured side/middle below 60 Hz: under -30 dB (-19 dB at 77 Hz, -6 dB at 120 Hz).
+- **Unison:** 1 to 8 voices per note (count toward the polyphony), detune 0..100 cents (total spread), width 0..1, level 1/sqrt(N), constant-power pan. Values come from the patch or from `Synth::setUnison(voices, cents, width)` (atomic, taken over once per `process()`, for new notes; `useUnisonFromPatch()` gives control back). Start phases: fixed table per unison index (not random, not history dependent; the patch setting `start_phase` = 1 adds a shift that depends on key, unison voice and song position); evenly spaced phases would cancel at zero detune. With width > 0 each voice goes through a Linkwitz-Riley crossover at 120 Hz (4th order): the low part is added to both channels equally, only the high part is panned. Measured side/middle below 60 Hz: under -30 dB (-19 dB at 77 Hz, -6 dB at 120 Hz).
 - **Output stage:** after the voice sum: master gain (`setMasterGainDb`, default -6.02 dB = 0.5, smoothed per sample over about 10 ms), one DC filter on the bus (5 Hz; the filter is linear, so this equals one per voice at 2 instead of up to 64 filters), soft limiter without look-ahead (`setLimiterCeilingDb`, default 0.891 = -1 dBFS; switchable with `setLimiterEnabled(bool)`, default on: a switch crossfades over about 10 ms per sample, off bypasses the stage, the NaN/infinity guard stays, SPEC 1.0.8; the final level targets are Maxx's decision after the listening test), final NaN/infinity guard. The per-sample clamp at +-1e30 before the filter stays: it keeps the DC filter state finite when many huge voices overflow float, and with it the output does not depend on the call split. The ceiling is a hard guarantee (clamp after the tanh).
 - **Default oversampling:** a Shaper slot with `oversample = 0` (default) gets 1x, 2x or 4x from the formula (`autoOversampleLog2`): none = no distortion on the audio signal, 2x = smooth distortion with numbers <= 4, 4x = larger numbers, any knob/macro (counts as 30), or a jump (`sign`, `floor`, comparisons, ...). 8x only by hand; an explicit factor always wins. Reference patches set 2x explicitly, so their hashes do not depend on this.
 
@@ -231,13 +232,14 @@ Spec (German, authoritative): [SPEC-effekte](../docs/SPEC-effekte-v1.0.md). Code
 - **Safety:** input is sanitised (NaN -> 0, clamp +-1e30) while any effect runs; a non-finite value inside an effect zeroes the wet signal and resets the effect at the end of the chunk. Delay feedback is clamped to 0.95. No allocation after `prepare()`.
 - **Tail:** `effectsTailSeconds()` (-80 dB, at most 10 s) feeds `getTailLengthSeconds()`.
 - **Cost:** `cost::effectsNs()` is taken off the voice budget (`voicesAtRate(perVoice, sr, fixedNs)`); the patch rejection (`SQN-P033`) ignores it. Measured with `sqn_bench --cost-effects` (Apple M3 Pro, Release, two runs, ns per output sample at 48 kHz): chorus 26.7..28.4, delay 9.1..9.4 (ping-pong the same), reverb low 17.9..18.2, normal 48.4..49.4, high 120.4..121.0, all three with reverb normal 85.8. Model values (measurement times 1.15, rounded up, `cost::effectsModel()`): chorus 32, delay 11, ping-pong 11, reverb 21 / 57 / 140. The model is above the measurement in every case.
-- **File:** the 19 effect settings are written only when they differ from the default; format 3 is written only when one does. Format 1 and 2 files and all factory presets stay byte for byte as before. Archive: `tests/patch-archive/v3/`.
+- **File:** the 19 effect settings are written only when they differ from the default; format 3 is written only when one does. Files without a changed effect setting stay byte for byte as before. Archive: `tests/patch-archive/v3/`.
 - **Host parameters:** appended after the morph positions (positions 81..99, version hints 81..99); the plan said "behind the macros", which would renumber a frozen list.
 - Tests: `sqn_effects_tests`, `sqn_host_tests`, `sqn_ui_tests`, fuzzers, `sqn_rtsan_tests`.
 
 ## Error IDs and catalogue
 
-Every error has a stable ID `SQN-Pnnn` (P = parser and checker, formula text and patch). The core returns only the ID, the position and the placeholder values (`Diagnostic`); the English `message` is rendered from the catalogue for logs. IDs are never reused or renumbered after the first release (retired IDs stay in `errors.json`, `gen_errors.py` checks it).
+Every error has a stable ID. `SQN-Pnnn` (P = parser and checker, formula text and patch) is described here; the other areas have their own
+catalogue files with the same rules (`errors_*.json`: C commands, F patch files, B blocks, D dice, M MCP, R presets, T themes). The core returns only the ID, the position and the placeholder values (`Diagnostic`); the English `message` is rendered from the catalogue for logs. IDs are never reused or renumbered after the first release (retired IDs stay in `errors.json`, `gen_errors.py` checks it).
 
 `errors/errors.json` is the single source. `python3 core/tools/gen_errors.py` generates `include/sqn/error_catalog.h` and the help pages `docs/help/{de,en}/errors/`. Never edit generated files; ctest (`sqn_error_catalog_generated`) fails when they are stale, and `sqn_error_catalog_tests` checks that every example produces its ID and every ID has both help pages. To add an error: add an entry with a new number (and raise `next_free`), run the generator, emit it with `makeDiagnostic(ErrorId::..., pos, len, {args})`.
 

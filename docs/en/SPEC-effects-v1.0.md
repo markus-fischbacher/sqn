@@ -1,8 +1,9 @@
 # Specification of the effects v1.0 (Phase 2, package 11)
 
-English translation of `docs/SPEC-effekte-v1.0.md` as of commit 9a1dd54. The German version is authoritative.
+English translation of `docs/SPEC-effekte-v1.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
 **Status:** approved by Maxx on 21.12.2026 (“Adopt all proposals”); addendum on 21.12.2026: macro binding to effect knobs and logarithmic cutoff frequencies (sections 9a, 9b). The rules come from `PLAN.md` (“Own effects”, “Sound and signal processing”, section “Tail and idle”). Decisions that the plan left open are marked as “Approved (Maxx, 21.12.2026)”. The default values of the sound can still be changed after Maxx's listening test.
+**Editorial correction (29.12.2026):** Statements brought in line with the code (format versions, number of host parameters, factory presets, patch change), no rule changed.
 **Applies to:** plugin (VST3, AU) and standalone app on macOS Apple Silicon. Windows remains a target, is deferred.
 **Code:** `core/include/sqn/effects.h`, `core/src/effects.cpp`; integration in `engine.cpp` (`Synth::renderChunk`), cost rule in `cost.cpp`, settings in `document.h`, host parameters in `host_params.h`, user interface `SidePanels.cpp` (class `EffectsPanel`, tab “Effects”). **Tests:** `core/tests/effects_tests.cpp`, `sqn_host_tests`, `sqn_ui_tests`, fuzzer (`core/fuzz`). **Measurements:** `docs/messwerte-phase2.md`.
 
@@ -99,7 +100,7 @@ A **Feedback Delay Network (FDN)**: 4, 8 or 16 delay lines with prime lengths (b
   - The tail that `getTailLengthSeconds()` reports comes from the **new** settings; an effect that is ringing out no longer counts there. This only concerns an offline bounce that changes the preset in the middle of the export, and is intended.
   - Tested in `sqn_effects_tests` (“preset change”): the tail keeps sounding after the change (not below 30 % in the first 300 ms), then falls below −130 dB, no click; also the path via the `Session` (`SetPatch`).
 - **Off with its own switch is a 50 ms fade-out**, then the effect stands (zero computing time, section 2). So a sounding reverb that is switched off with the on/off switch of the effect (or by automation) ends after 50 ms. **Approved (Maxx, 21.12.2026):** A switch that you operate yourself shall act at once. A “let it ring out” here too would be the alternative.
-- The **voices** of an old patch keep running at a patch change (as before); the effect hears them like any other voice.
+- The **voices** of an old patch keep running at a patch change (as before); the effect hears them like any other voice. *(From Phase 3 on, the change of a whole patch follows `SPEC-presetverwaltung-v0.1.md`, 9.1 instead: the old voices fade out in about 10 ms, the effect tails keep ringing.)*
 - **Note-off commands** (CC 123 and CC 120) only concern the voices. “All Sound Off” (CC 120) does **not** cut the reverb tail either. **Proposal:** leave it like this. The **Panic button** (SPEC-oberflaeche, section 2), however, also clears the tails: it fades out the effect output in about 30 ms and then empties the buffers. **Approved (Maxx, 21.12.2026).**
 
 ## 6. Tail length for the host
@@ -118,10 +119,10 @@ All effects off: 0 s. The number comes from the settings and the last known temp
 
 The effect settings are in `settings`. The format is an **extension** that an older program cannot ignore without a change in sound (it would leave out the reverb). By the rule of the patch specification (section 5) that means: **format version 3, but only if necessary**.
 
-- An effect setting is **only written if it differs from the default**. All previous files and all factory presets stay byte-identical (saving, loading, saving changes nothing), and their render checksums stay the same.
-- If **any** effect setting differs from the default **or** a macro binds an effect knob (section 9b), SQN writes `"formatVersion": 3`. Otherwise it stays at 1 or 2 (morph, XY, macro binding).
+- An effect setting is **only written if it differs from the default**. All files without a changed effect setting stay byte-identical (saving, loading, saving changes nothing), and their render checksums stay the same.
+- If **any** effect setting differs from the default **or** a macro binds an effect knob (section 9b), SQN writes `"formatVersion": 3`. Otherwise it stays at 1 or 2 (morph, XY, macro binding). Higher numbers take precedence: 4 (blocks) and 5 (macro on the filter resonance or a varying start of the oscillation), see the patch specification, section 5.
 - Older files (format 1 and 2) load unchanged, the effects are off, the sound is bit-identical.
-- This program does not load a newer file (format 4 and higher) (`SQN-F010`). The error message now says “version 4, up to 3”.
+- This program does not load a newer file (format 6 and higher) (`SQN-F010`). The error message then says, for example, “version 6, up to 5”.
 
 Range and type of the settings are checked on loading as for every setting (switches and choices must be integers; range errors are `SQN-F014`).
 
@@ -137,7 +138,7 @@ The cost (model, reference computer Apple M3 Pro, ns per output sample, with saf
 
 `PLAN.md` says: the effect knobs stand “in the parameter list directly behind the macros”. **That is not possible** without re-sorting released parameters: the list has been frozen since Phase 1 (decision 15, test `host_param_ids.txt`), and AU sorts by the version hint, which is the position in the list. A reordering would make old projects lose their automation.
 
-**Ruling (Decided, Maxx, 21.12.2026):** The 19 effect knobs stand **at the end**, behind the morph positions (positions 81 to 99), with the version hints 81 to 99. Old projects keep their automation. The order in the user interface is independent of that (own tab “Effects”).
+**Ruling (Decided, Maxx, 21.12.2026):** The 19 effect knobs stand **at the end**, behind the morph positions (positions 81 to 99), with the version hints 81 to 99 (since the slot bypass the 8 switches “Slot n On” follow at 100 to 107). Old projects keep their automation. The order in the user interface is independent of that (own tab “Effects”).
 
 Consequence: Live shows the parameters only after “Configure” (Phase 1 finding); the effect knobs must therefore be operable in SQN's own window (they are, tab “Effects”).
 
@@ -166,7 +167,7 @@ Consequence: Live shows the parameters only after “Configure” (Phase 1 findi
 
 - `sqn_effects_tests`: tables and default values, **off = bypass** (the chain touches nothing, `active()` is false), **block sizes 1, 7, 64, 333, 4096 bit-identical** for every effect, with and without host tempo, finite output under randomness (all knobs, invalid values, NaN, infinity, huge inputs, silence), feedback at the maximum stays bounded and decays, **tail** below −80 dB after the reported length, **idle** (exact zeros after the tail), **switching without clicks** (13 changes, largest jump after switching at most twice the one before), **tempo sync** equal to the free time in ms and tempo change without a jump, level, patch file (format 3, round trip, byte-identical without effects, older formats, error cases), no recompilation when an effect knob changes, cost rule.
 - Macro binding and log mapping: `sqn_effects_tests` (“macros”: commands, value, precedence over automation, switches, file round trip, old files, error cases), `sqn_host_params_tests` (0 → min, 1 → max, middle, strictly increasing, inverse, the number and order of the IDs, all other settings linear), `sqn_ui_tests` (menu, display, band, switches, slider with log feel).
-- `sqn_host_tests` (VST3 and AU): 99 parameters, names, default values, switches as two-step parameters, display texts, **tail length** (off: 0 s, reverb 2 s: 2.68 s, 10 s capped), the reverb keeps sounding after the note ends, three sample rates, block size equality through the host.
+- `sqn_host_tests` (VST3 and AU): 107 parameters, names, default values, switches as two-step parameters, display texts, **tail length** (off: 0 s, reverb 2 s: 2.68 s, 10 s capped), the reverb keeps sounding after the note ends, three sample rates, block size equality through the host.
 - Fuzzer (`core/fuzz`): effect setters in the event scripts, random documents with effects are saved and loaded.
 - `sqn_rtsan_tests`: effects are switched over in the real-time context (runs only with clang ≥ 20, in the CI job “RealtimeSanitizer”).
 - Preset change: the tail keeps sounding and rings out, no click, the user switch fades out in 50 ms (`sqn_effects_tests`).

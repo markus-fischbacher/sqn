@@ -1,6 +1,6 @@
 # Spezifikation Baustein-Format v0.1 (`.sqnblock`)
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Die Fragen F1 bis F10 hat Maxx am 23.12.2026 entschieden. Dokument-Version 0.1, 23.12.2026. Der Bau von Phase 3 läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
+**Status: Freigegeben von Maxx am 23.12.2026.** Die Fragen F1 bis F10 hat Maxx am 23.12.2026 entschieden. Dokument-Version 0.1, 23.12.2026. Gebaut; Phase 3 ist seit dem 25.12.2026 abgeschlossen (`PLAN-phase3.md`; beim Abschluss waren die Handtests dazu in Live und Logic nicht getestet).
 
 Was mit **(entschieden F_n_)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage und Grund stehen in Abschnitt 13. Alles andere folgt aus `PLAN.md` oder den freigegebenen Specs.
 
@@ -15,7 +15,7 @@ Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MC
 **Abgrenzung:**
 
 - Ein Baustein ist **ein Ausdruck**. Er liefert pro Moment eine Zahl und füllt höchstens eine Formel.
-- Ein Klang aus mehreren Slots (zum Beispiel Wassertropfen mit Tonhöhe, Lautstärke und Oszillator) ist ein **Patch** (`.sqnpatch`). Die elf Dateien in `presets/templates/` sind solche Patches und bleiben, wie sie sind.
+- Ein Klang aus mehreren Slots (zum Beispiel Wassertropfen mit Tonhöhe, Lautstärke und Oszillator) ist ein **Patch** (`.sqnpatch`). Die Dateien in `presets/templates/` (die elf Start-Vorlagen und die ganzen Klänge) sind solche Patches.
 - **Eine Bibliothek für beides (entschieden F2):** Was mehrere Slots braucht (zum Beispiel Shepard-Riser oder Doppler), steht als „ganzer Klang“ in derselben Liste, mit Tooltip und Anhören-Knopf. Beim Laden ersetzt er den Patch wie eine Vorlage, und Rückgängig holt den alten zurück. **Warum:** Du findest alles an einem Ort, und das Einsetzen eines Bausteins baut nie ungefragt Slots um. Woher Tooltip und Kategorie eines ganzen Klangs kommen, legt die Spec Preset-Verwaltung fest.
 - Ein **Preset** ist ebenfalls ein `.sqnpatch`. Es gibt dafür kein zweites Format (`SPEC-patchformat`, Abschnitt 1).
 
@@ -183,7 +183,7 @@ Ein Modul im Kern (ohne JUCE), Arbeitsname `BlockLibrary`:
 
 - Der Würfel nutzt `list` und `makeInsertCommand`.
 - Referenz, Tooltips und Editor-Hilfe für Bausteine entstehen aus diesen Dateien (eine Quelle, wie bei `functions.json`).
-- Der **MCP-Server** (`SPEC-mcp-v0.1.md`, eigener Entwurf) ruft dieselben vier Aufrufe auf. Er nennt Bausteine nur über die `id`, nie über Pfade. Änderungen laufen als Befehl mit Patch-Revision. Der Server selbst wird hier nicht festgelegt.
+- Der **MCP-Server** (`SPEC-mcp-v0.1.md`, freigegeben am 23.12.2026) ruft dieselben vier Aufrufe auf. Er nennt Bausteine nur über die `id`, nie über Pfade. Änderungen laufen als Befehl mit Patch-Revision. Der Server selbst wird hier nicht festgelegt.
 
 ## 12. Drei Beispiele
 
@@ -288,3 +288,4 @@ Alle Fragen sind **wie empfohlen** entschieden. Die Tabelle zeigt, was zur Wahl 
 - **Chaos, Primzahlen, Collatz, bandbegrenzte Wellen und Rauschen lassen sich nicht als Baustein-Datei schreiben.** Die Sprache hat keine Schleifen, keine Tabellen und keinen eigenen Zustand außer vier Operatoren. `PLAN.md` will sie trotzdem als Daten. Sie brauchen zuerst neue eingebaute Operatoren (Sprachversion 2). Siehe `PLAN-phase3.md`.
 - `noise()` steht im Produzenten-Review unter „Muss in Version 1“, fehlt aber in Sprache und Code.
 - Die Formelsprache erlaubt Bausteine schon in der Funktionstabelle. Parser und Katalog kennen sie noch nicht.
+- **Stand 29.12.2026:** Die Punkte oben sind der Stand vom 23.12.2026. Sprachversion 2 ist gebaut (darunter `noise()` und bandbegrenzte Wellen), und Parser und Bibliothek kennen Bausteine.

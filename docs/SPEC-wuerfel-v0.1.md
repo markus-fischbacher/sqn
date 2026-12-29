@@ -1,6 +1,6 @@
 # Spezifikation Würfel v0.1 („Neu würfeln“ und „Mutieren“)
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
+**Status: Freigegeben von Maxx am 23.12.2026.** Dokument-Version 0.1, 23.12.2026. Konkretisiert die Pakete 6 bis 8 aus `PLAN-phase3.md`. Gebaut; Phase 3 ist seit dem 25.12.2026 abgeschlossen (`PLAN-phase3.md`; beim Abschluss waren die Handtests dazu in Live und Logic nicht getestet).
 
 **Stand 25.12.2026, nach dem Hören:** Stab und Effekt-Klang (Abschnitt 19) sind freigegeben. Der Melodie-Typ ist gestrichen. Das Arp-Rezept (Abschnitt 5.3) ist neu geschrieben und seit dem 25.12.2026 ebenfalls freigegeben.
 
@@ -318,7 +318,7 @@ Zahlen, die ohne Regler in einer Formel stehen, bleiben **(entschieden W8)**. Re
 
 ### 8.1 Probe-Wiedergabe
 
-48 kHz, Blöcke zu 128, eigene Mathe-Bibliothek, 120 BPM ab Beat 0, Master auf Standard (−6 dB), **Effekte aus**, **Limiter aus**, `patch_gain_db` 0, Macros des Kandidaten. **Warum ohne Effekte und eigenen Master:** Das Ergebnis soll nicht davon abhängen, wie laut Du gerade hörst. Die Noten sind die Phrasen der Werks-Presets (`core/tools/level_target.h`, ziehen in den Kern um): Kick acht Schläge C2, Bass eine Linie um C2, Arp ein Dreiklang 4 s, Pad ein Vierklang 4,5 s. Beim Mutieren ohne Typ-Vermerk gilt der gewählte Typ.
+48 kHz, Blöcke zu 128, eigene Mathe-Bibliothek, 120 BPM ab Beat 0, Master auf Standard (−6 dB), **Effekte aus**, **Limiter aus**, `patch_gain_db` 0, Macros des Kandidaten. **Warum ohne Effekte und eigenen Master:** Das Ergebnis soll nicht davon abhängen, wie laut Du gerade hörst. Die Noten sind die Phrasen der Werks-Presets (im Kern, `core/include/sqn/phrases.h`): Kick acht Schläge C2, Bass eine Linie um C2, Arp ein Dreiklang 4 s, Pad ein Vierklang 4,5 s. Beim Mutieren ohne Typ-Vermerk gilt der gewählte Typ.
 
 ### 8.2 Prüfungen in dieser Reihenfolge
 
@@ -376,13 +376,13 @@ Die Engine-Arbeit dafür kommt **vor** der Würfel-Oberfläche (`PLAN-phase3.md`
 - „Voriger Wurf“ und „Nächster Wurf“ setzen den Eintrag als `SetPatch` (ein Rückgängig-Schritt). Deine **aktuellen** Sperren bleiben dabei.
 - Ein neuer Wurf hängt sich hinten an, auch wenn Du gerade zurückgeblättert hast. Nichts wird abgeschnitten. Der älteste Eintrag ab Nummer 1 fällt heraus.
 - Der Verlauf ist etwas anderes als Rückgängig: Er springt nur zwischen Würfen, Rückgängig nimmt jeden Schritt zurück, auch Deine Handänderungen.
-- **Herz:** speichert den aktuellen Patch ohne Dialog als neues Benutzer-Preset und setzt es als Favorit **(entschieden V13)**. Name, Kategorie, Ordner und das Verhalten bei vorhandenen Namen legt `SPEC-presetverwaltung-v0.1.md`, Abschnitt 7 fest. Die Kategorie-Kennungen sind dieselben Wörter wie die Würfel-Typen (`kick`, `bass`, `arp`, `pad`). Das Herz ist danach gefüllt. Ein zweiter Klick tut nichts, gelöscht wird in der Preset-Verwaltung **(entschieden W14)**.
+- **Herz:** speichert den aktuellen Patch ohne Dialog als neues Benutzer-Preset und setzt es als Favorit **(entschieden V13)**. Name, Kategorie, Ordner und das Verhalten bei vorhandenen Namen legt `SPEC-presetverwaltung-v0.1.md`, Abschnitt 7 fest. Die Kategorie-Kennungen sind dieselben Wörter wie die Würfel-Typen (`kick`, `bass`, `arp`, `pad`, `stab`, `fx`). Das Herz ist danach gefüllt. Ein zweiter Klick tut nichts, gelöscht wird in der Preset-Verwaltung **(entschieden W14)**.
 
 **Panel folgt dem geladenen Preset (Maxx, 24.12.2026).** Wird ein Preset geladen (Browser, Pfeile, Preset-Liste der DAW, Drag-and-Drop) und hat es das Feld `dice`, stellt das Würfel-Panel Typ und beide Stärken darauf ein, wie beim Laden eines Projekts. Ohne das Feld bleibt das Panel, wie es ist. Die Sperren sind wie beim Projekt die des geladenen Patches. **Warum:** Sonst mutiert der nächste Klick einen Pad-Klang mit den Einstellungen für Kick.
 
 ## 12. Zusätze am Patch-Format
 
-`SPEC-patchformat` wird erst nach Freigabe geändert. Zwei neue optionale Felder auf oberster Ebene:
+Die Felder stehen auch in `SPEC-patchformat`, Abschnitt 6a. Zwei neue optionale Felder auf oberster Ebene:
 
 ```json
 "dice":  {"version": 1, "type": "bass", "seed": "7K3M9QXD", "mode": "new", "strengthNew": 50, "strengthMutate": 30},
@@ -406,7 +406,7 @@ Alle Texte kommen aus `texts.json`, Anrede „Du“.
 | Element | Deutsch | English | Einfach | Experte |
 | --- | --- | --- | --- | --- |
 | Bereich | Würfel | Dice | eigene Zeile | Tab „Würfel“ |
-| Typ | Instrument: Kick, Bass, Arp, Pad | Instrument | ja | ja |
+| Typ | Instrument: Kick, Bass, Arp, Pad, Stab, Effekt-Klang | Instrument | ja | ja |
 | Knopf | Neu würfeln | Roll new | ja | ja |
 | Knopf | Mutieren | Mutate | ja | ja |
 | Zwei Regler | Stärke (ähnlich … wild) | Strength (similar … wild) | ja | ja |
@@ -436,9 +436,9 @@ Neuer Bereich `SQN-D`, Datei `errors_dice.json`, Zahlen ab 5000 (`SQN-B` belegt 
 
 ## 15. Schnittstelle
 
-Modul `Dice` im Kern, ohne JUCE: `DiceResult roll(const Document& start, const DiceRequest&, const std::atomic<uint64_t>& newestJob)`. Ergebnis: Patch oder Fehler, Zahl der Versuche, Grund je Ablehnung. Kein Zugriff auf `Session`, keine globalen Zustände. Ein Thread je Instanz mit niedriger Priorität. Der spätere MCP-Server ruft dieselbe Funktion.
+Modul `Dice` im Kern, ohne JUCE: `DiceResult roll(const Document& start, const DiceRequest&, const std::atomic<uint64_t>& newestJob)`. Ergebnis: Patch oder Fehler, Zahl der Versuche, Grund je Ablehnung. Kein Zugriff auf `Session`, keine globalen Zustände. Ein Thread je Instanz mit niedriger Priorität. Der MCP-Server (`roll_dice`) ruft dieselbe Funktion.
 
-Für die Probe-Wiedergabe braucht `core/tools/render_lib.h` zwei Korrekturen:
+Für die Probe-Wiedergabe brauchte `core/tools/render_lib.h` zwei Korrekturen (beide gebaut, Stand 29.12.2026):
 
 - Die Patch-Einstellung `limiter` beachten. `sqn_render` und `sqn_levels` übergehen sie heute und rendern immer mit Limiter.
 - Pegel ohne Anlauf setzen. Heute gleitet der Master am Anfang vom Standard zum Wert der Datei (gemessen: bei −30 dB in den ersten 10 ms Spitze −12,5 dBFS, danach −32,7).
@@ -494,7 +494,7 @@ Mutieren, Sperren, die Kostenregel für die Rezepte, die Bereichsenden aller Reg
 
 1. **Einfach-Ansicht:** `PLAN.md` will dort den „Würfel mit Sperren“, zugleich „keine Formeln, keine Slots“. Sperren gibt es nur für Slots und Regler. **Geklärt (W15):** fünf Schlösser für Klangteile.
 2. **Stimmen-Modus:** Ein Rezept je Typ legt nahe, dass Bass Mono ist. Entscheidung 4 nennt nur Slots, Regler, Filter, Unison. **Geklärt (W6):** Entscheidung 4 ist um den Stimmen-Modus erweitert.
-3. **„Laufende Stimmen behalten ihren alten Patch“** (`engine.h`, Formelsprache) stimmt für Formeln, nicht für Reglerwerte. **Geklärt für den Wechsel ganzer Patches (K1).** Offen: `SPEC-formelsprache-v1.0.md` („laufende Stimmen behalten den alten Knoten, neue Noten den neuen“) beschreibt den Wechsel noch ohne diese Ausnahme.
+3. **„Laufende Stimmen behalten ihren alten Patch“** (`engine.h`, Formelsprache) stimmt für Formeln, nicht für Reglerwerte. **Geklärt für den Wechsel ganzer Patches (K1).** Offen: `SPEC-formelsprache-v1.0.md` („laufende Stimmen behalten den alten Knoten, neue Noten den neuen“) beschrieb den Wechsel ohne diese Ausnahme. *(Stand 29.12.2026: Dort steht der Hinweis in Abschnitt 5, Nr. 14; der Satz beim Morph-Knoten („NaN, Unendlich und Fehler“) ist unverändert.)*
 4. **„Gleiche Seeds ergeben gleiche Patches“:** Die Gegenmaßnahme in `PLAN-phase3.md` (Abstand und Runden) senkt das Risiko zwischen Systemen, garantiert es aber nicht. Abschnitt 9. **Geklärt (W11):** Verlangt ist Gleichheit je Prozessorfamilie.
 5. **Mutieren laut `PLAN.md`** ändert „Konstanten“. Hier sind das nur Zahlen, die an einem Regler hängen. **Geklärt (W8).** In `PLAN.md` vermerkt.
 6. **Morph und XY** stehen nicht in der Liste dessen, was der Würfel ändern darf, müssen beim Neu würfeln aber weichen, wenn ihre Slots wegfallen. **Geklärt (W5).**

@@ -9,9 +9,9 @@
 
 ## Ergebnis
 
-Von 146 Zeilen sind 46 erfüllt, 31 teilweise, 2 offen und 67 nicht zutreffend. Darin steckt der Abschnitt „Do und Don’t“, der die Punkte davor wiederholt; ohne ihn sind es 40 erfüllt, 21 teilweise, 1 offen und 58 nicht zutreffend. Der Kern hält: nur `127.0.0.1`, Token bei jeder Anfrage, `Host`- und `Origin`-Prüfung, feste und kleine Werkzeugliste ohne Dateien, Programme oder Netz, Bestätigung ab Werk. Offen ist ein Lauf mit einem Werkzeug-Scanner. Die Abhängigkeiten sind am 27.12. einmal von Hand auf bekannte Lücken geprüft (Spec 13.17), automatisch prüft noch nichts. Die meisten Teilpunkte liegen an der Bauart (Plugin im DAW-Prozess, ein festes Token) oder beim KI-Programm. Das ist eine Selbstprüfung am Quelltext und mit Tests auf einem Mac, keine unabhängige Prüfung; Windows, Live und Logic waren nicht dabei.
+Von 146 Zeilen sind 47 erfüllt, 30 teilweise, 2 offen und 67 nicht zutreffend. Darin steckt der Abschnitt „Do und Don’t“, der die Punkte davor wiederholt; ohne ihn sind es 41 erfüllt, 20 teilweise, 1 offen und 58 nicht zutreffend. Der Kern hält: nur `127.0.0.1`, Token bei jeder Anfrage, `Host`- und `Origin`-Prüfung, feste und kleine Werkzeugliste ohne Dateien, Programme oder Netz, Bestätigung ab Werk. Offen ist ein Lauf mit einem Werkzeug-Scanner. Die Abhängigkeiten sind am 27.12. einmal von Hand auf bekannte Lücken geprüft (Spec 13.17), automatisch prüft noch nichts. Die meisten Teilpunkte liegen an der Bauart (Plugin im DAW-Prozess, ein festes Token) oder beim KI-Programm. Das ist eine Selbstprüfung am Quelltext und mit Tests auf einem Mac, keine unabhängige Prüfung; Windows, Live und Logic waren nicht dabei.
 
-**Nachtrag 29.12.2026** (Bewertungen und Zählung oben nicht neu vorgenommen): Seit der Abschlussprüfung vom 27.12. (Spec 13.16) wird nach „Token erneuern“ auch eine schon angekommene Änderung oder ein Speichern mit `SQN-M001` abgelehnt; laufende Leseanfragen werden noch beantwortet. Die Angaben dazu bei M19 (Empfehlungen und B3) sind damit überholt. Seit dem 28.12. gibt es den Schalter „Nur Grundwerkzeuge“ (Spec 13.18), er ist in den Zeilen unten nicht bewertet.
+**Nachtrag 29.12.2026** (gegen den Code auf `main`, Commit `eea514b`; die Testläufe wurden nicht wiederholt): Neu bewertet ist M19. Seit der Abschlussprüfung vom 27.12. (Spec 13.16) wird nach „Token erneuern“ auch eine schon angekommene Änderung oder ein Speichern mit `SQN-M001` abgelehnt (`testRenewWhileWaiting`); laufende Leseanfragen werden noch beantwortet. Die Zählung oben ist angepasst (vorher 46 erfüllt und 31 teilweise, ohne „Do und Don’t“ 40 und 21). Der Schalter „Nur Grundwerkzeuge“ (seit 28.12., Spec 13.18) ist bei R4, 1.1, 1.5 und M35 berücksichtigt und ändert dort keine Bewertung. Die übrigen Zeilen sind nicht neu bewertet; die genannten Testnamen gibt es alle im Code.
 
 ## Was zu tun bleibt (Empfehlungen)
 
@@ -19,7 +19,6 @@ Von 146 Zeilen sind 46 erfüllt, 31 teilweise, 2 offen und 67 nicht zutreffend. 
 | --- | --- | --- |
 | 9.4, D12 | Von Hand geprüft (27.12., Spec 13.17), aber nicht automatisch, obwohl der Plan eine Prüfung verlangt | Vor jedem Release wiederholen und als Schritt in die Release-Liste aufnehmen; bei einem neuen JUCE besonders libpng ansehen; Dependabot-Warnungen im Repository einschalten (Einstellung: entscheidet Maxx) |
 | 2.4, D10 | Kein Scanner-Lauf | Einmal vor dem Release, nur wenn er ohne Versand der Texte läuft; sonst weglassen (die Texte sind fest und öffentlich) |
-| M19 | Token erneuern bricht laufende Aufrufe nicht ab | Liegt schon bei Maxx |
 | 1.4 | Token läuft nie ab | So lassen: ein Ablauf zwänge zum Neu-Eintragen, ohne gegen Programme auf demselben Rechner viel zu helfen |
 | 2.5 | Kein `pattern`, vier Felder ohne Typ | So lassen: der Code prüft danach; bei Problemen mit einem Ziel-Client Typen ergänzen |
 | 4.2, N1 | Sehr lange Werte im Vorschlag gekürzt | Kurz: im Vorschlag bei „bytes not shown“ die ganze Formel aufklappbar machen (Änderung an freigegebener Oberfläche, entscheidet Maxx) |
@@ -44,7 +43,7 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 | R1 | Vergiftete Werkzeug-Texte (Anweisungen in Beschreibung, Schema, Antwort) | ja | Beschreibungen und Schemas sind fest eingebaut und enthalten nichts aus Dateien. Fremde Texte in Antworten stehen gesäubert unter `untrusted` (`core/src/mcp/text.cpp`). Tests: `testInjection`, `testBlockTexts`, `testGetPreset`, `testLoadPatchTexts`. Ob das Modell sich daran hält, ist Sache des KI-Programms; die Hilfeseite „KI-Zugriff“ sagt das. | erfüllt |
 | R2 | Nachträglich geänderte Werkzeuge („Rug Pull“) | ja | Werkzeugtexte sind Teil des Programms und ändern sich nur mit einem Update (CI: `sqn_mcp_tools_generated`). Ein erneutes Nachfragen nach einem Update ist Sache des KI-Programms; die Hilfeseite weist darauf hin. | teilweise |
 | R3 | Ein fremder Server steuert die Nutzung unserer Werkzeuge | ja | Das entsteht im KI-Programm. SQN kann es nicht verhindern, begrenzt aber den Schaden (Vorschläge, gesperrter Limiter und Master; `testConfirm`, `testPresetKeeps`). Hilfeseite: Absatz „Andere MCP-Server“. | teilweise |
-| R4 | „Confused Deputy“: Server handelt mit eigenen, breiten Rechten | ja | Der Server läuft im DAW-Prozess mit Deinen Rechten. Er bietet nur 26 feste Werkzeuge: keine Dateien, Programme oder Netzziele (`testSources`, `testResources`, `testHostile`, `testList`). | erfüllt |
+| R4 | „Confused Deputy“: Server handelt mit eigenen, breiten Rechten | ja | Der Server läuft im DAW-Prozess mit Deinen Rechten. Er bietet nur 26 feste Werkzeuge: keine Dateien, Programme oder Netzziele (`testSources`, `testResources`, `testHostile`, `testList`). Mit dem Schalter „Nur Grundwerkzeuge“ (ab Werk aus) sind es zehn, die anderen werden mit `SQN-M023` abgelehnt (`testBasicTools`). | erfüllt |
 | R5 | Datenabfluss über harmlos wirkende Aufrufe | ja | SQN sendet selbst nichts (`testSources`: keine ausgehende Verbindung). Was die KI gelesen hat, kann sie über andere Server weitergeben: Sache des KI-Programms, Hilfeseite „Andere MCP-Server“ und „Was zum Anbieter geht“. | teilweise |
 | R6 | Zu weite Rechte oder OAuth-Scopes | nein: kein OAuth, keine fremden Dienste | Ein Token für SQN, sonst nichts. | nicht zutreffend |
 | R7 | Lieferkette: unbekannte Server-Pakete | ja, für uns als Herausgeber | Siehe 9.1 bis 9.7. | teilweise |
@@ -55,11 +54,11 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 
 | Nr | Punkt | Gilt für uns? | Was SQN tut, Beleg | Stand |
 | --- | --- | --- | --- | --- |
-| 1.1 | Jeder Server bekommt nur, was er braucht | ja | Keine Werkzeuge zum Löschen, Überschreiben, für Dateien oder Transport; Limiter und Master gesperrt (`testList`, `testSaveNeverChanges`, `testPresetKeeps`, `testHostile`). | erfüllt |
+| 1.1 | Jeder Server bekommt nur, was er braucht | ja | Keine Werkzeuge zum Löschen, Überschreiben, für Dateien oder Transport; Limiter und Master gesperrt (`testList`, `testSaveNeverChanges`, `testPresetKeeps`, `testHostile`). Du kannst die Liste auf zehn Werkzeuge verkleinern (`testBasicTools`, `sqn_mcp_plugin_tests`). | erfüllt |
 | 1.2 | Eigene, begrenzte Zugangsdaten je Server, nie geteilt | ja | SQN hat ein eigenes Token nur für sich (`testToken`). Alle KI-Programme auf dem Rechner teilen es; getrennte Rechte je Programm gibt es nicht (Entscheidung Spec 3.1). | erfüllt |
 | 1.3 | Enge OAuth-Scopes | nein: kein OAuth | – | nicht zutreffend |
 | 1.4 | Kurzlebige Token statt dauerhafter | ja | Festes Token ohne Ablauf; „Token erneuern“ ersetzt es (`testToken`, `testServer`). | teilweise |
-| 1.5 | Nur-Lesen dort erzwingen, wo die Daten liegen, und nachprüfen | nein: es gibt keinen Nur-Lesen-Modus | Am nächsten kommt der Bestätigungsmodus (`testConfirm`). Dass als lesend markierte Werkzeuge nichts ändern, prüft `testToolDefinitions`. | nicht zutreffend |
+| 1.5 | Nur-Lesen dort erzwingen, wo die Daten liegen, und nachprüfen | nein: es gibt keinen Nur-Lesen-Modus | Am nächsten kommt der Bestätigungsmodus (`testConfirm`). „Nur Grundwerkzeuge“ verkleinert die Liste, ändern und speichern geht damit weiter. Dass als lesend markierte Werkzeuge nichts ändern, prüft `testToolDefinitions`. | nicht zutreffend |
 | 2.1 | Beschreibungen und Schemas vor der Freigabe ansehen | ja (Aufgabe des KI-Programms) | `tools/list` liefert alles; Quelle `core/reference/mcp_tools.json`, öffentlich. | nicht zutreffend |
 | 2.2 | Das ganze Schema ist Angriffsfläche, nicht nur die Beschreibung | ja | Schemas sind fest eingebaut; einsetzt werden nur Namen und Bereiche aus eigenen Tabellen (`core/src/mcp/tools.cpp`). `testInjection` prüft die Beschreibungen, `testToolDefinitions` die erlaubten Schema-Wörter. | erfüllt |
 | 2.3 | Definitionen per Hash festnageln, Änderungen prüfen | ja (im KI-Programm) | Auf unserer Seite: Liste sortiert und zur Laufzeit unveränderlich, erzeugte Datei wird in CI geprüft (`sqn_mcp_tools_generated`). Kein veröffentlichter Hash. | nicht zutreffend |
@@ -194,7 +193,7 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 | M16 | Besitz einer Kennung ist keine Anmeldung | ja | `instance_id`, `proposal_id`, `draft_id` und Sitzungs-ID wirken nur mit Token (`testServer`). | erfüllt |
 | M17 | Kennungen zufällig und nicht erratbar | ja | Aus dem Zufall des Betriebssystems: Instanz 16 Byte, Vorschlag und Entwurf 8 Byte (`hub.cpp`, `proposals.cpp`, `tools_draft.cpp`). `testServer` prüft Länge und Verschiedenheit, die Zufälligkeit **ohne Test**. Die alte Sitzungs-ID ist keine Kennung für Zustand (6.4). | erfüllt |
 | M18 | Kennungen verfallen lassen | ja | Vorschläge nach 10 bzw. 60 Minuten, Entwürfe höchstens 16, Instanzen mit dem Schließen (`testQueue`, `testDraftIds`, `testServer`). | erfüllt |
-| M19 | Kennungen serverseitig an die Person binden | ja, eingeschränkt: es gibt eine Person und ein Token | Vorschläge und Entwürfe hängen am Token und verfallen mit ihm (`testQueue`, `testDraftIds`). Ein schon laufender Aufruf wird beim Erneuern **nicht** abgebrochen (Frage liegt bei Maxx). | teilweise |
+| M19 | Kennungen serverseitig an die Person binden | ja, eingeschränkt: es gibt eine Person und ein Token | Vorschläge und Entwürfe hängen am Token und verfallen mit ihm (`testQueue`, `testDraftIds`). Eine schon angekommene Änderung oder ein Speichern wird nach dem Erneuern mit `SQN-M001` abgelehnt (`tokenGate` in `core/src/mcp/tools_common.cpp`; `testRenewWhileWaiting`, für den Würfel **ohne eigenen Test**). Eine schon laufende Leseanfrage wird noch beantwortet. | erfüllt |
 
 ## B4. Lokaler Server
 
@@ -220,5 +219,5 @@ Die Tests liegen in `core/tests/mcp_tests.cpp` (`testServer`, `testSources` …)
 | M32 | Mix-up: Antwort an den richtigen Anmeldeserver binden | nein: kein OAuth | – | nicht zutreffend |
 | M33 | Nachgeahmte localhost-Rücksprungadressen | nein: kein OAuth | – | nicht zutreffend |
 | M34 | Vertrauensregeln für Client-Metadaten | nein: kein OAuth | – | nicht zutreffend |
-| M35 | Kleine Anfangsrechte, Erweiterung auf Nachfrage | nein: kein OAuth | Das eine Token erlaubt alles, was SQN anbietet. | nicht zutreffend |
+| M35 | Kleine Anfangsrechte, Erweiterung auf Nachfrage | nein: kein OAuth | Das eine Token erlaubt alles, was SQN anbietet. Mit „Nur Grundwerkzeuge“ bietet SQN weniger an; das gilt für alle Programme, nicht je Token. | nicht zutreffend |
 | M36 | Keine Sammelrechte; behauptete Rechte serverseitig prüfen | nein: kein OAuth | – | nicht zutreffend |

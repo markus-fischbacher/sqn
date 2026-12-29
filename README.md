@@ -42,7 +42,7 @@ Host notes:
 
 | Path | Content |
 | --- | --- |
-| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md), [themes](docs/en/SPEC-themes-v1.0.md), [effects](docs/en/SPEC-effects-v1.0.md)), help pages (`docs/help/{de,en}`: guides written by hand; error catalogue, function reference, blocks and whole sounds generated) |
+| `docs/` | Planning documents and the specs (German, authoritative; in English: formula language [1.0](docs/en/SPEC-formula-language-v1.0.md) and [2.0](docs/en/SPEC-formula-language-v2.0.md), [patch format](docs/en/SPEC-patch-format-v1.0.md), [themes](docs/en/SPEC-themes-v1.0.md), [effects](docs/en/SPEC-effects-v1.0.md), [user interface](docs/en/SPEC-user-interface-v1.0.md), [presets](docs/en/SPEC-preset-management-v0.1.md), [dice](docs/en/SPEC-dice-v0.1.md), [blocks](docs/en/SPEC-blocks-v0.1.md), [MCP server](docs/en/SPEC-mcp-v0.1.md)), help pages (`docs/help/{de,en}`: guides written by hand; error catalogue, function reference, blocks and whole sounds generated) |
 | `core/` | JUCE-free language core: formula compiler, interpreter, own math, engine, tests, benchmark ([README](core/README.md)) |
 | `src/plugin/`, `cmake/` | Product plug-in and standalone app, shared CMake helpers, frozen IDs in `cmake/SqnIds.cmake` |
 | `presets/`, `packaging/` | Factory bank and templates; files that go into the Mac and Windows packages |

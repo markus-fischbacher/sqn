@@ -84,7 +84,7 @@ Document blockPreview(const BlockDef& b);
 // "heartbeat(rate, width)": the call with the argument names.
 std::string blockSignature(const BlockDef& b);
 // "heartbeat(1.25, 0.035)": the call with the default values (a signal argument with its signal). What completion inserts:
-// it compiles as it stands, and the numbers get knobs like any typed constant.
+// it compiles as it stands, and the numbers stay plain numbers like any typed constant.
 std::string blockDefaultCall(const BlockDef& b);
 
 struct BlockSource {

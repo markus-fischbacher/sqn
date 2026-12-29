@@ -79,7 +79,7 @@ Not in the mockups. All values are chosen from the palette of the theme, each va
 | `operator` | Operators and brackets | `#9C9CCB` | `#A8A8A8` | `#72BB88` |
 | `comment` | Comments | `#9C9CCB` | `#A8A8A8` | `#72BB88` |
 
-Syntax colours are never used on their own: functions stand in the same text as their brackets; errors carry an underline and a margin symbol (see `SPEC-oberflaeche-v1.0.md`).
+Syntax colours are never used on their own: functions stand in the same text as their brackets; errors carry an underline and a margin symbol (see `SPEC-user-interface-v1.0.md`).
 
 ### 3.3 Dimensions (`geometry`)
 
@@ -118,7 +118,7 @@ Five switches cover the differences that colours do not explain.
 | `signalDots` | `true`, `false` | `true` | `false` | `true` |
 | `decoration` | `none`, `hazardStripes` | `none` | `hazardStripes` | `none` |
 
-Meaning: `signalDots` are the dots that show the signal on a cable. They only move when something sounds, and only on cables with a signal flow, otherwise they stand still (Maxx, 23.12.2026; rule in `SPEC-oberflaeche` section 6). `hazardStripes` are the yellow and black warning stripes (in the mockup below the selected node, `accent` and `#111`). The assignment of `nodeHead` and `wireEnds` per theme is derived from the character in `PLAN.md`, the mockups show them only partly.
+Meaning: `signalDots` are the dots that show the signal on a cable. They only move when something sounds, and only on cables with a signal flow, otherwise they stand still (Maxx, 23.12.2026; rule in `SPEC-user-interface` section 6). `hazardStripes` are the yellow and black warning stripes (in the mockup below the selected node, `accent` and `#111`). The assignment of `nodeHead` and `wireEnds` per theme is derived from the character in `PLAN.md`, the mockups show them only partly.
 
 ### 3.6 Glow (`glow`)
 

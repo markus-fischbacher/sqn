@@ -431,7 +431,7 @@ PR #127 found gaps while writing blocks. This is how they were decided:
 
 ## 12. Contradictions between the documents
 
-1. **Done (23.12.2026):** `SPEC-formelsprache-v1.0.md` said “band-limited waves come later as a block”. `PLAN-phase3.md` and `SPEC-bausteine` say they have to be built-in operators. This spec follows the second, the sentence in v1.0 is adjusted.
+1. **Done (23.12.2026):** `SPEC-formelsprache-v1.0.md` said “band-limited waves come later as a block”. `PLAN-phase3.md` and `SPEC-blocks` say they have to be built-in operators. This spec follows the second, the sentence in v1.0 is adjusted.
 2. **Clarified:** `PLAN.md` (math review) names “Rössler instead of Lorenz”. For Phase 3 Lorenz is decided. Rössler is missing here. Noted in `PLAN.md`.
 3. **Clarified (L11, L12):** `PLAN.md` describes the band-limited series with `N = floor(0.45·sr/f)`, tables only above 64 and Lanczos over all overtones. Here: tables always, upper limit 20 kHz, damping only at the top. Noted in `PLAN.md`.
 4. **Done (23.12.2026):** `SPEC-formelsprache-v1.0.md` said “every formula stores the language version”. Patch format and code store one version per patch. Section 9 follows the code, the sentence in v1.0 is adjusted.

@@ -3,7 +3,7 @@
 English translation of `docs/SPEC-patchformat-v1.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
 **Status:** Phase 1 part: draft, decided by the main thread following Maxx's instruction (20.12.2026). Part 1.1.0 (morph, XY): approved by Maxx on 20.12.2026.
-**Document version:** 1.4.2 (29.12.2026, editorial correction only: statements brought in line with the code, no rule changed); 1.4.1 (24.12.2026, setting `start_phase`, format 5, decided by Maxx after listening); 1.4.0 (24.12.2026, macro binding to the filter resonance, format 5, decided by Maxx after listening); 1.3.0 (23.12.2026, block copies in the patch, format 4, following the approved `SPEC-bausteine-v0.1.md`, sections 7 and 8); 1.2.2 (21.12.2026, macro binding to effect knobs, format 3, decided by Maxx); 1.2.1 (21.12.2026, section 3b node positions in the canvas, approved by Maxx on 21.12.2026); 1.2.0 (21.12.2026, effects, format 3, approved by Maxx on 21.12.2026 with `SPEC-effects-v1.0.md`); 1.1.0 (20.12.2026, for Phase 2, approved by Maxx on 20.12.2026). This is the version of this specification; the number `formatVersion` in the file is a different counter and is in section 5.
+**Document version:** 1.4.2 (29.12.2026, editorial correction only: statements brought in line with the code, no rule changed); 1.4.1 (24.12.2026, setting `start_phase`, format 5, decided by Maxx after listening); 1.4.0 (24.12.2026, macro binding to the filter resonance, format 5, decided by Maxx after listening); 1.3.0 (23.12.2026, block copies in the patch, format 4, following the approved `SPEC-blocks-v0.1.md`, sections 7 and 8); 1.2.2 (21.12.2026, macro binding to effect knobs, format 3, decided by Maxx); 1.2.1 (21.12.2026, section 3b node positions in the canvas, approved by Maxx on 21.12.2026); 1.2.0 (21.12.2026, effects, format 3, approved by Maxx on 21.12.2026 with `SPEC-effects-v1.0.md`); 1.1.0 (20.12.2026, for Phase 2, approved by Maxx on 20.12.2026). This is the version of this specification; the number `formatVersion` in the file is a different counter and is in section 5.
 **Format version:** 1 (so far), **2** (only patches with morph nodes, XY or macro binding, section 3a) **3** (only patches with effects or with a macro binding to an effect knob, sections 3a and 5) **4** (only patches whose formulas call a block, section 3c) and **5** (only patches in which a macro controls the filter resonance or the start of the oscillation varies, sections 3 and 5). **Language version:** 1, or 2 only if a formula uses the new names (section 5, `SPEC-formelsprache-v2.0.md`).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Error catalog: `SQN-F001` to `SQN-F016` (blocks: `SQN-B`, `SQN-P042` to `P044`, `SQN-C028` to `C030`).
 
@@ -46,7 +46,7 @@ Top level (fixed order when writing, any order when reading):
 
 **Slot:** `id` (stable number 1 to 1,000,000,000, stays when moving, **required**, because bindings and pitch sources point to it), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **required**), `formula` (text, **required**, also allowed with errors: they are reported at compile time, not on loading), `name` (only if not empty), `pitchSource` (slot `id`, Osc only, missing = 0), `oversample` (0 = automatic, 1, 2, 4, 8; missing = 0), `adaa` (`false`; missing = `true`), `bypass` (`true` = slot off; missing = `false`; the writer only writes it if the slot is off; optional field **without a format version jump**, older files load with all slots on, a wrong type is `SQN-F013`; meaning: SPEC-formelsprache “Slot off (bypass)”; **Decided (Maxx, 21.12.2026)**: field and name `bypass`).
 
-**Knob/macro:** `{"value": x, "default": y, "min": a, "max": b, "name": "…"}`. The writer always writes `value` and `default`, `min` and `max` only for knobs with a range other than 0 to 1 (macros always have 0 to 1 and no `min`/`max`), `name` only if not empty. On reading, a missing one of `value`/`default` takes the value of the other, both missing = 0. **If `min` and `max` are missing for a knob** (hand-written file), SQN chooses a round range that contains value and default (as when taking over a number from the formula, `rangeFor`). Knob limits: −1,000,000 to 1,000,000, `min` < `max`, value and default lie within the range (otherwise `SQN-C011`/`SQN-C022`), name up to 14 characters. Exactly one name is stored; that the English user interface shows bundled names translated does not change the file (`SPEC-presetverwaltung` 3a). **Why the range is in the file:** The host sees knobs as 0..1 and maps linearly to `min`..`max`; without a range the same file would sound different in automation.
+**Knob/macro:** `{"value": x, "default": y, "min": a, "max": b, "name": "…"}`. The writer always writes `value` and `default`, `min` and `max` only for knobs with a range other than 0 to 1 (macros always have 0 to 1 and no `min`/`max`), `name` only if not empty. On reading, a missing one of `value`/`default` takes the value of the other, both missing = 0. **If `min` and `max` are missing for a knob** (hand-written file), SQN chooses a round range that contains value and default (as when taking over a number from the formula, `rangeFor`). Knob limits: −1,000,000 to 1,000,000, `min` < `max`, value and default lie within the range (otherwise `SQN-C011`/`SQN-C022`), name up to 14 characters. Exactly one name is stored; that the English user interface shows bundled names translated does not change the file (`SPEC-preset-management` 3a). **Why the range is in the file:** The host sees knobs as 0..1 and maps linearly to `min`..`max`; without a range the same file would sound different in automation.
 
 **Binding:** `id`, `slot` (slot `id`), `ordinal` (the which-th number of the formula, from 0 left to right; **65536 + `id`** means: the number has disappeared from the formula, the binding stays “hanging”, so that no automation is lost silently), `knob` (text `"k1"` to `"k64"`).
 
@@ -122,7 +122,7 @@ Field `layout` (optional): an object, one entry per node, each `[x, y]` in canva
 
 ## 3c. Block copies (format 4, new in 1.3.0)
 
-Rules of the blocks: `SPEC-bausteine-v0.1.md`, sections 4, 7 and 8. Here only how the copy is in the file. It stands between `slots` and `knobs`, one block per line, sorted by name:
+Rules of the blocks: `SPEC-blocks-v0.1.md`, sections 4, 7 and 8. Here only how the copy is in the file. It stands between `slots` and `knobs`, one block per line, sorted by name:
 
 ```json
   "blocks": {
@@ -211,7 +211,7 @@ Unknown fields (typos, additions of newer version 1 programs) are **ignored and 
 
 ## 6a. Dice: `dice` and `locks` (package 6)
 
-Rules of the dice: `SPEC-wuerfel-v0.1.md`, sections 7 and 12. Here only how the two fields are in the file. Both are optional, stand at top level after `layout` and before `bindings`, one line each:
+Rules of the dice: `SPEC-dice-v0.1.md`, sections 7 and 12. Here only how the two fields are in the file. Both are optional, stand at top level after `layout` and before `bindings`, one line each:
 
 ```json
   "dice": {"version": 1, "type": "bass", "seed": "7K3M9QXD", "mode": "new", "strengthNew": 50, "strengthMutate": 30},
@@ -221,7 +221,7 @@ Rules of the dice: `SPEC-wuerfel-v0.1.md`, sections 7 and 12. Here only how the 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `dice.version` | integer from 1 | yes | Dice version of the last roll. A higher one than one's own is not an error. |
-| `dice.type` | `kick`, `bass`, `arp`, `pad`, `stab`, `fx` (`SPEC-wuerfel`, section 19) | yes | Position of the instrument type. |
+| `dice.type` | `kick`, `bass`, `arp`, `pad`, `stab`, `fx` (`SPEC-dice`, section 19) | yes | Position of the instrument type. |
 | `dice.seed` | 8 characters | yes | Seed (Crockford Base32, without hyphen). |
 | `dice.mode` | `new`, `mutate` | yes | “Roll new” or “Mutate”. |
 | `dice.strengthNew`, `dice.strengthMutate` | integer 0 to 100 | no (50, 30) | Position of the two strength controls. |

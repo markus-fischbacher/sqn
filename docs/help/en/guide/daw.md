@@ -4,7 +4,7 @@ In a DAW SQN is an instrument on a track. The DAW delivers notes and tempo, SQN 
 
 ## Ableton Live
 
-1. Live does not scan your own VST3 folder by itself. In the plug-in settings switch on the custom VST3 folder, choose `Library/Audio/Plug-Ins/VST3` in your user folder and rescan.
+1. In the plug-in settings switch on the folder that holds SQN, then **Rescan**. After the installer (`.pkg`) that is "Use VST3 Plug-In System Folders". After the ZIP it is your own folder, which Live does not scan by itself: "Use VST3 Plug-In Custom Folder", then choose `Library/Audio/Plug-Ins/VST3` in your user folder.
 2. Drag **Sine Qua Non** from the plug-ins onto a MIDI track.
 3. Play your MIDI keyboard or write notes into a clip. The track has to be armed for the keyboard to arrive.
 

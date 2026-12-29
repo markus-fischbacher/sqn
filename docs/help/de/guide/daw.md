@@ -4,7 +4,7 @@ In einer DAW ist SQN ein Instrument auf einer Spur. Die DAW liefert Noten und Te
 
 ## Ableton Live
 
-1. Live sucht Deinen eigenen VST3-Ordner nicht von selbst. Schalte in den Einstellungen bei den Plug-ins den eigenen VST3-Ordner ein, wähle `Library/Audio/Plug-Ins/VST3` in Deinem Benutzerordner und lass neu suchen.
+1. Schalte in den Einstellungen bei den Plug-ins den Ordner ein, in dem SQN liegt, und lass neu suchen (**Rescan**). Nach dem Installer (`.pkg`) ist das „Use VST3 Plug-In System Folders“. Nach dem ZIP ist es Dein eigener Ordner, den Live nicht von selbst durchsucht: „Use VST3 Plug-In Custom Folder“, dann `Library/Audio/Plug-Ins/VST3` in Deinem Benutzerordner wählen.
 2. Zieh **Sine Qua Non** aus den Plug-ins auf eine MIDI-Spur.
 3. Spiele Dein MIDI-Keyboard oder schreibe Noten in einen Clip. Die Spur muss scharf geschaltet sein, damit das Keyboard ankommt.
 

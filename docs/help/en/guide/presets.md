@@ -8,7 +8,7 @@ A **preset** is a finished sound to play. Click the name at the top: the preset 
 - **Category**, **tags**, **favourites only** and **factory / own** work together.
 - The heart before a name marks a preset as a favourite.
 - The diamond after a name means: this preset is your own.
-- The arrow keys walk through the list and load at once, so you can listen through it while you play. Esc closes.
+- The arrow keys walk through the list and load at once, so you can listen through it while you play. A double-click loads and closes the list. Esc closes.
 
 ## Saving and comparing
 
@@ -23,7 +23,7 @@ A **preset** is a finished sound to play. Click the name at the top: the preset 
 
 - **Save as …** keeps the sound as a new preset of your own, with name, category and tags.
 - **Initialise** loads the starting sound. Undo brings the old one back.
-- **More**: rename, trash, open folder, import, export as a file, templates and instruments.
+- **More**: rename, trash, open folder, import, export as a file, load a patch file, templates and instruments, in the Expert view also the library.
 - A DAW project keeps your sound even without a preset: [In Ableton Live and Logic Pro](daw.md).
 
 ## What is lost on closing

@@ -46,7 +46,7 @@ A ZIP `SQN-<version>-<build>-mac-arm64.zip` (SQN is short for Sine Qua Non, `<bu
 
 ## Why macOS warns you
 
-The beta is only ad-hoc signed and not notarized by Apple. macOS does not know the publisher and blocks downloaded files. Follow these steps only with files from the link we sent you.
+The beta is only ad-hoc signed and not notarized by Apple. macOS does not know the publisher and blocks downloaded files. Follow these steps only with files from our [Releases](https://github.com/markus-fischbacher/sqn/releases) page.
 
 ## Install from the ZIP
 
@@ -132,7 +132,7 @@ Projects using SQN will report a missing plug-in. What macOS and your DAW cache 
 
 ## What has not been tried
 
-As of 27 December 2026:
+As of 28 December 2026:
 
 - **Checked** with a locally built package: file names, sizes, ad-hoc signature, arm64, that `xattr -dr` removes the mark in the unzipped folder and the signature is still valid afterwards.
 - **Installer:** installed, installed over, plug-ins and app checked and uninstalled on a fresh GitHub machine, without windows. Tried by hand on 27 December 2026 with a package without the download mark: fine. Downloaded with a browser from the draft release on 28 December 2026: macOS blocks it as described, “Open Anyway” starts the installer.

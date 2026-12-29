@@ -8,7 +8,9 @@ SQN has two views. Both show the same sound: switching changes nothing you hear.
 - **Undo** and **Redo**. Try anything, you can always go back.
 - **Master** (loudness, with slider and number box) and level meter. A click on the meter asks [No sound?](no-sound.md)
 - **Panic**: stops all notes, and the echo and reverb too.
-- **Gear**: language, "First steps", "Quick tour", "No sound?", About Sine Qua Non.
+- **Reference** (Expert only): all functions, inputs and constants of the formula language.
+- **Theme**: choose the look, set the glow, your own themes.
+- **Gear**: language, "Animate curves", "AI access …", "First steps", "Quick tour", "No sound?", "Save diagnostics …", About Sine Qua Non. In the Expert view also "Always show legends", in the app also audio and MIDI, recording folder and keyboard.
 
 ## Bottom right: MIDI and CPU
 

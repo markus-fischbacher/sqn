@@ -7,7 +7,7 @@ Sine Qua Non (Formel-Synthesizer) baut Klänge aus Formeln. Eine Formel ist eine
 ## Was Du brauchst
 
 - Einen Mac mit Apple Silicon (M1 oder neuer) und macOS 11 oder neuer. Macs mit Intel-Prozessor werden nicht unterstützt. Windows gibt es bisher nur als Vorschau.
-- Wie Du SQN installierst, steht in der Datei `README.txt` im Download.
+- Für den Mac gibt es einen Installer (`.pkg`) und ein ZIP. macOS blockiert beide beim ersten Mal (**Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** hilft beim Installer). Die Schritte für das ZIP stehen in dessen Datei `README.txt`.
 - In **Ableton Live** nimmst Du am besten die VST3-Fassung, in **Logic Pro** die AU. Wechsle innerhalb eines Projekts nicht: Ein Projekt findet nur die Fassung wieder, mit der Du es gespeichert hast. Ohne DAW (ein Musikprogramm) spielst Du mit der App **Sine Qua Non**.
 
 ## Der erste Ton

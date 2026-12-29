@@ -80,7 +80,7 @@ Jeder **Slot** hat eine **Formel** und eine **Rolle**. Die Rolle legt fest, was 
 | `t`, `t_off`, `gate` | Sekunden seit dem Anschlag, Sekunden seit dem Loslassen, Taste gehalten (1) oder nicht (0) |
 | `note`, `freq`, `vel` | Notennummer, Frequenz in Hz (mit Pitch-Rad), Anschlagstärke |
 | `x` | nur im Shaper: das Signal, das hereinkommt |
-| `beat`, `beat_frac`, `bar` | Position in Beats (Viertelnoten), deren Nachkommateil, Position im Takt. In der Standalone-App läuft der Beat-Zähler immer, mit dem eingestellten Tempo (Start setzt ihn auf 0) |
+| `beat`, `beat_frac`, `bar` | Position in Beats (Viertelnoten), deren Nachkommateil, Position im Takt. In der Standalone-App läuft der Beat-Zähler mit dem eingestellten Tempo (Stopp hält ihn an, Start setzt ihn auf 0) |
 | `k1` bis `k64` | Regler |
 | `m1` bis `m8` | Macros |
 | `s1` bis `s8` | Ausgang eines anderen Slots |
@@ -140,7 +140,7 @@ Stimmen (links/rechts) --> Summe
 |---|---|
 | **Regler** `k1` bis `k64` | Eine Formel liest einen Regler, wenn Du `k1` bis `k64` hineinschreibst. Bausteine, Vorlagen und der Würfel bringen ihre Regler selbst mit. Eine Zahl, die Du tippst, bekommt keinen Regler; mit Rechtsklick auf die Zahl kannst Du sie zum Regler machen. Der Regler wirkt **mitten in der Formel**, in jedem Slot, der diesen Regler liest. Änderungen gelten ab dem nächsten Rechenblock. |
 | **Macros** `m1` bis `m8` | Zwei Wege: Eine Formel liest `m1` direkt. Oder Du bindest ein Macro per Rechtsklick an einen Regler: Der Regler liest dann „von + Macro · (bis − von)“, und das Macro hat Vorrang vor der Automation des Reglers. |
-| **Automation und MIDI-Learn** | In einer DAW automatisiert der Host Regler, Macros und Einstellungen. In der Standalone-App ordnest Du per Rechtsklick auf Macro, Regler, Morph-Position, Master oder Gleiten einen MIDI-Controller zu („MIDI-Learn“, Wert 0 bis 127 wird 0 bis 1). Die Zuordnung wirkt dort, wo der Regler wirkt, nicht an einer eigenen Stelle im Fluss. |
+| **Automation und MIDI-Learn** | In einer DAW automatisiert der Host Regler, Macros und Einstellungen. In der Standalone-App ordnest Du per Rechtsklick auf Macro, Regler, Morph-Position, Master, Gleiten oder einen Effekt-Regler einen MIDI-Controller zu („MIDI-Learn“, Wert 0 bis 127 wird 0 bis 1). Die Zuordnung wirkt dort, wo der Regler wirkt, nicht an einer eigenen Stelle im Fluss. |
 | **Patch-Einstellungen** | Filtertyp und Resonanz (Schritt Filter), Unison (Schritt Unison), Stimmen-Modus, Stimmenzahl, Gleiten und Pitch-Bend-Bereich (Schritt „Eine Taste wird gedrückt“), Skala (Note-Index), Master und Limiter (am Ende), Effekte (hinter den Stimmen). |
 | **Formel ändern** | Eine neue Formel wird nach 400 ms ohne Tippen übernommen. Ein Fehler lässt den letzten funktionierenden Klang stehen. |
 

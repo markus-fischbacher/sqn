@@ -278,7 +278,7 @@ Der Faktor 0,35 ist nötig: Vier Töne mal vier Unison-Stimmen summieren sich so
 ### 5.5 Bausteine und Rauschen
 
 - Der Würfel nutzt **nur reine Formeln**, keine Bausteine. Kick, Bass, Pad, Stab und Effekt-Klang brauchen die Sprachversion 2 nicht, ihre Patches bleiben in Format 2 (oder 3, wenn der Ausgangspatch Effekte nutzt, `SPEC-effekte`). Der Arp (Version 2) nutzt die bandbegrenzten Wellen `blsaw` und `blsqr` und `phasor`, seine Patches brauchen die Sprachversion 2.
-- Sobald es Bausteine gibt, können sie als Varianten dazukommen (zum Beispiel `softclip` beim Kick-Shaper). Das kommt erst mit Würfel-Version 2 **(entschieden W7)**, und solche Patches brauchen Format 4.
+- Sobald es Bausteine gibt, können sie als Varianten dazukommen (zum Beispiel `softclip` beim Kick-Shaper). Das kommt erst mit Würfel-Version 2 **(entschieden W7)**, und solche Patches brauchen Format 4. *(Stand 29.12.2026: Bausteine gibt es, aber kein Rezept nutzt sie.)*
 - **Rauschen würde verbessern:** Anschlaggeräusch beim Kick, Atem bei Pad und Bass, Zupfgeräusch beim Arp. Snare und Hi-Hat als eigene Typen sind ohne Rauschen nicht sinnvoll.
 
 ## 6. Mutieren
@@ -436,12 +436,14 @@ Neuer Bereich `SQN-D`, Datei `errors_dice.json`, Zahlen ab 5000 (`SQN-B` belegt 
 
 ## 15. Schnittstelle
 
-Modul `Dice` im Kern, ohne JUCE: `DiceResult roll(const Document& start, const DiceRequest&, const std::atomic<uint64_t>& newestJob)`. Ergebnis: Patch oder Fehler, Zahl der Versuche, Grund je Ablehnung. Kein Zugriff auf `Session`, keine globalen Zustände. Ein Thread je Instanz mit niedriger Priorität. Der MCP-Server (`roll_dice`) ruft dieselbe Funktion.
+Modul `Dice` im Kern, ohne JUCE: `DiceResult roll(const Document& start, const DiceRequest&, const std::atomic<uint64_t>& newestJob, const DiceJudge& judge = {})`. Der `judge` ist das Sicherheitsnetz (Abschnitt 8, `diceSafetyNet()`); ohne ihn laufen nur die Prüfungen 1 und 2. Ergebnis: Patch oder Fehler, Zahl der Versuche, Grund je Ablehnung. Kein Zugriff auf `Session`, keine globalen Zustände. Ein Thread je Instanz mit niedriger Priorität. Der MCP-Server (`roll_dice`) ruft dieselbe Funktion.
 
 Für die Probe-Wiedergabe brauchte `core/tools/render_lib.h` zwei Korrekturen (beide gebaut, Stand 29.12.2026):
 
-- Die Patch-Einstellung `limiter` beachten. `sqn_render` und `sqn_levels` übergehen sie heute und rendern immer mit Limiter.
-- Pegel ohne Anlauf setzen. Heute gleitet der Master am Anfang vom Standard zum Wert der Datei (gemessen: bei −30 dB in den ersten 10 ms Spitze −12,5 dBFS, danach −32,7).
+- Die Patch-Einstellung `limiter` beachten. Damals übergingen `sqn_render` und `sqn_levels` sie und renderten immer mit Limiter; heute lesen sie die Einstellung aus der Patch-Datei.
+- Pegel ohne Anlauf setzen (Option `settled`, sonst aus). Damals glitt der Master am Anfang vom Standard zum Wert der Datei (gemessen: bei −30 dB in den ersten 10 ms Spitze −12,5 dBFS, danach −32,7).
+
+Das Sicherheitsnetz selbst rendert im Kern (`diceRender` in `core/src/dice_net.cpp`): Dort steht alles fest, bevor die Engine startet.
 
 ## 16. Tests
 
@@ -453,7 +455,7 @@ Für die Probe-Wiedergabe brauchte `core/tools/render_lib.h` zwei Korrekturen (b
 | Rezepte | Jede Variante jeder Rolle einmal erzwungen, übersetzt ohne Fehler. Alle Regler an beiden Bereichsenden: nicht still, kein Ausreißer |
 | Netz | Je Prüfung ein Patch, der genau daran scheitert. Abbrechen, alle Versuche abgelehnt |
 | **10 000 Würfe (Gate)** | Feste Seeds, 2000 „Neu“ je Typ und 2000 „Mutieren“ (je 500, als Kette) **(entschieden W16)**. Bericht als CSV: Ablehnungen je Grund und Typ, Versuche je Wurf, Zahl der `SQN-D001`, belegte Regler, Zeit. Alle ausgegebenen Patches werden **unabhängig** neu gemessen: keiner still, keiner über den Grenzen. Zweiter Lauf: dieselben Bytes |
-| CI | 25 Würfe je Typ plus 25 Mutationen, Ziel unter 1 Minute |
+| CI | 25 Würfe je Typ plus 24 Mutationen, Ziel unter 1 Minute |
 | Oberfläche und Host | Wechsel bei gehaltener Note nach K1 (ohne Knacksen, neuer Klang hörbar), Automation, Rückgängig, Projekt speichern und laden, beide Sprachen. Live, am Ende Logic |
 | Gehört | Hörmappe (HTML) mit 10 Würfen je Typ und Stärke 20, 50, 90: Du wählst je Klang gut oder nicht |
 

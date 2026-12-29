@@ -1,5 +1,7 @@
 # Testprotokoll: SQN Host Test in Ableton Live
 
+*Hinweis 29.12.2026: Protokoll der Phase 0 (19.12.2026), abgeschlossen. Heutiger Stand: [docs/PLAN.md](../../docs/PLAN.md).*
+
 Stand: Phase 0. Getestet wird vorerst nur in **Live** (VST3 und AU, Apple Silicon). Logic kommt am Ende jeder Phase dazu.
 Das Plugin ist ein Messwerkzeug und kein Synth: 79 Parameter, ein Textfeld, ein Echo-Socket und eine Transportanzeige.
 Es hat keine eigenen Regler. Parameter bewegst Du über Lives Geräte-Konfiguration („Konfigurieren“-Knopf im Gerät, dann Regler anklicken) oder über die Automation.

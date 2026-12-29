@@ -2,6 +2,7 @@
 
 Stand: 21.12.2026. Handtests der Phase 2 „Morph und Oberfläche“ (`docs/PLAN-phase2.md`). Zuerst **Ableton Live** (VST3), am Ende der Phase **Logic Pro** (AU) und die Standalone-App. Apple Silicon, kein Windows.
 Die Tabellen haben dieselben Spalten wie im Protokoll von Phase 1. Trage das Ergebnis in „Ergebnis“ ein (`ok` oder `nok`), Auffälligkeiten in „Notiz“. Bei `nok` bitte Schritt, Host und was Du gesehen oder gehört hast notieren.
+**Stand 29.12.2026:** Phase 2 ist seit dem 25.12.2026 geschlossen. Die Einträge unten sind der Stand ihres Datums.
 
 **Mit dem Testfenster:** Im Entwickler-Build (`SQN_DEV_TOOLS=ON`, setzt `tools/live-test/cycle.sh`) öffnet Zahnrad-Menü, „Testfenster öffnen“ ein kleines Fenster, das vor dem Plugin bleibt. Es zeigt diese Zeilen mit `ok` / `nok` und Notiz und schreibt in diese Datei zurück. Von Hand in der Datei geht weiterhin.
 

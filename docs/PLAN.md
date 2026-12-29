@@ -2,6 +2,8 @@
 
 Dec 19, 2026 · @Markus Fischbacher
 
+**Stand 29.12.2026:** Phase 0 bis 4 sind abgeschlossen (2 und 3 am 25.12.2026 auf Entscheidung von Maxx, nicht alles von Hand geprüft), Phase 5 „Release“ läuft. Die erste Beta `v0.3.0-beta.1` ist seit dem 28.12.2026 als Vorabversion öffentlich, mit MCP-Server. Die Werksbank in `main` hat 99 Presets. Offen sind die Rückmeldungen der Tester (daraus wird `beta.2`), Webseite, Videos, der Test mit fünf Einsteigern, die restlichen englischen Specs und vor 1.0 das Apple-Konto. Einzelheiten: [PLAN-phase5.md](PLAN-phase5.md). Die Reviews weiter unten sind von ihrem jeweiligen Datum.
+
 ## Vision und Leitprinzipien
 
 Sine Qua Non (Kürzel SQN) ist ein Synthesizer-Plugin (VST3, auf dem Mac zusätzlich AU), in dem jeder Klang aus mathematischen Formeln entsteht: Kick, Bass, Arp, Pad, Stab, Melody und FX laufen über dieselbe Engine. Es wird in C++ mit JUCE gebaut, läuft auf Mac und Windows (Linux wird mitgebaut, aber nicht getestet) und soll veröffentlicht werden, wenn es gut ist.
@@ -247,7 +249,7 @@ Der Würfel erzeugt neue Sounds nach Regeln und bleibt damit musikalisch. Er ist
 - **Sicherheitsnetz:** Ein Wurf, der still, zu laut oder nur Rauschen ist, wird automatisch verworfen und neu gewürfelt. Dafür rendert die Engine den Wurf kurz im Hintergrund und misst Pegel und Spektrum.
 - **Verlauf:** Zurück und Vor wechseln durch die Würfe, ein Herz merkt gute Treffer. 
 
-**Stand der Typen** *(Maxx, 24.12.2026)*: Stab und FX sind nach Gehör abgenommen, Melody entfällt (die Würfe haben nicht überzeugt), Arp wird überarbeitet (klang nicht nach Arp, Töne unmusikalisch).
+**Stand der Typen** *(Maxx, 24.12.2026)*: Stab und FX sind nach Gehör abgenommen, Melody entfällt (die Würfe haben nicht überzeugt), Arp wird überarbeitet (klang nicht nach Arp, Töne unmusikalisch). *(25.12.2026: Der neue Arp ist nach Gehör abgenommen.)*
 
 ## MCP-Server
 
@@ -309,7 +311,7 @@ Dieser Abschnitt prüft den Plan aus Sicht eines Produzenten, der damit täglich
 **Muss in Version 1**
 
 - **Sofort Ton:** Beim Laden gibt es ein Init-Preset, das auf Tastendruck klingt. In der ersten Minute muss man laden, eine Taste drücken, ein Preset wählen und Regler drehen können, ohne etwas zu lesen.
-- **Echter Filter:** Tiefpass, Hochpass und Bandpass mit Cutoff und Resonanz (12 und 24 dB). Er bleibt bei schneller Modulation stabil, ohne Knacksen und ohne Aufschaukeln. Die Filter-Formel steuert die Cutoff-Frequenz. Ein Macro kann die Resonanz steuern (wird gerade gebaut, Maxx, 24.12.2026).
+- **Echter Filter:** Tiefpass, Hochpass und Bandpass mit Cutoff und Resonanz (12 und 24 dB). Er bleibt bei schneller Modulation stabil, ohne Knacksen und ohne Aufschaukeln. Die Filter-Formel steuert die Cutoff-Frequenz. Ein Macro kann die Resonanz steuern (Maxx, 24.12.2026; gebaut).
 - **Rauschquelle:** `noise()` mit weißem und rosa Rauschen, für Hi-Hats, Snares, Risers und Kick-Klick. Der Startwert pro Stimme ist festgelegt, damit Rauschen reproduzierbar bleibt.
 - **Unison, Verstimmung und Stereobreite:** Mehrere Stimmen pro Note mit Detune und Spread, für Supersaw, Reese-Bass und Pads. Tiefe Anteile bleiben in der Mitte, damit Bass-Presets mono-kompatibel sind.
 - **Mono, Legato und Glide:** 808-Slides und Bass-Linien brauchen einen monophonen Modus mit Portamento.
@@ -484,7 +486,7 @@ Dieser Abschnitt prüft den Plan aus Sicht von jemandem, der Musik machen will u
 
 **8. Installation und Lizenz**
 
-- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac vorerst nur ad-hoc signiert und nicht notarisiert (kein bezahltes Apple-Developer-Konto, Entscheidung 19.12.2026), auf Windows unsigniert in der Beta. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt. **Für die Beta genügt ein ZIP, der Installer (`.pkg`) kommt in Phase 5** (Maxx, 24.12.2026).
+- Ein Installer, der Plugin, Standalone-App und Presets zusammen einrichtet, auf dem Mac vorerst nur ad-hoc signiert und nicht notarisiert (kein bezahltes Apple-Developer-Konto, Entscheidung 19.12.2026), auf Windows unsigniert in der Beta. Nach der Installation findet die DAW das Plugin ohne weiteren Schritt. **Für die Beta genügt ein ZIP, der Installer (`.pkg`) kommt in Phase 5** (Maxx, 24.12.2026). *(Maxx, 27.12.2026: Die Beta enthält ZIP und `.pkg`.)*
 - **Lizenzschutz:** Der Synth sendet nichts an das Netz. Eine Online-Aktivierung ist damit ausgeschlossen. Möglich sind eine Offline-Lizenzdatei oder kein Kopierschutz. Das gehört zur offenen Frage „Preismodell und Vertrieb“.
 
 **9. Zugänglichkeit und Lesbarkeit**
@@ -599,13 +601,13 @@ Dies ist keine Rechtsberatung. Der Abschnitt sammelt, was zu klären ist, und we
 
 **4. Name und Marke**
 
-- **Rechteinhaber:** Klirrwerk (entschieden, Maxx, 25.12.2026). Steht in der README; der Über-Dialog folgt mit der nächsten Änderung dort.
+- **Rechteinhaber:** Klirrwerk (entschieden, Maxx, 25.12.2026). Steht in der README und im Über-Dialog.
 
-- Vor dem öffentlichen Auftritt recherchieren: Markenregister (DPMA, EUIPO, USPTO), Domain, Plugin-Datenbanken und Soziale Netzwerke. Für „Sine Qua Non“ ist die Recherche unten ein erster Schritt, die offizielle Markenrecherche steht noch aus.
+- Vor dem öffentlichen Auftritt recherchieren: Markenregister (DPMA, EUIPO, USPTO), Domain, Plugin-Datenbanken und Soziale Netzwerke. Für „Sine Qua Non“ ist die Recherche unten ein erster Schritt, die offizielle Markenrecherche steht noch aus. *(Entscheidung 27.12.2026: Die Registersuche entfällt derzeit.)*
 
 * **Entschieden:** Produktname „Sine Qua Non“ (lateinisch: „ohne das nicht“), Kürzel „SQN“, Bundle-Kennung com.klirrwerk.sqn. „Math Phonk“ war nur der Arbeitstitel.
 * **Websuche (Dezember 2026):** Kein Plugin „Sine Qua Non“ gefunden. Belegt sind Theorem (Hivetune), Axiom, Lissajous, QED, Tau, Nabla und Eigen, und Zeta klingt wie Z3TA+. Für „SQN“ gibt es ähnliche Namen (SQK One, SQ4, SQ80 V).
-* **Folge:** „SQN“ dient nur als Kürzel in Oberfläche und Logo und wird nicht als eigene Marke angemeldet. Markenregister (DPMA, EUIPO, TMview, USPTO), Domains und Namen in sozialen Netzwerken sind vor M3 zu prüfen. Das ist keine Rechtsberatung.
+* **Folge:** „SQN“ dient nur als Kürzel in Oberfläche und Logo und wird nicht als eigene Marke angemeldet. Markenregister (DPMA, EUIPO, TMview, USPTO), Domains und Namen in sozialen Netzwerken sind vor M3 zu prüfen. Das ist keine Rechtsberatung. *(Entscheidung 27.12.2026: entfällt derzeit.)*
 * **Wettbewerb:** Theorem von Hivetune (formelgesteuerter Wavetable-Synth, 40 USD/EUR), Kmath Synthesizer (mathematische Ausdrücke, VST, AU, Standalone) und Equations von Decent Samples (Taschenrechner-Synth) gehören in die Marktprüfung, siehe Abschnitt „Markt und Positionierung: Review des Produktmanagers“.
 
 **5. Verkauf und Geschäft** (falls du in der EU ansässig bist)
@@ -639,7 +641,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 - **Bei jedem Push:** Bau auf macOS (Apple Silicon), Windows und Linux, dazu Modultests, Eigenschaftstests, `pluginval` und die Klang-Referenztests aus der Teststrategie. Vor jedem Push oder Pull-Request baust und testest du lokal, danach läuft die CI in GitHub.
 - **Nachts:** Längere Läufe wie Fuzzing und Messtests. Dauerläufe laufen nicht in der CI, sondern werden bei Bedarf gezielt lokal getestet.
-- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert (vorerst ad-hoc, notarisiert erst mit Apple-Konto), erstellt das Paket (Beta: ZIP, ab Phase 5 Installer; Maxx, 24.12.2026) und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen.
+- **Bei einem Versions-Tag:** Der Release-Ablauf baut, signiert (vorerst ad-hoc, notarisiert erst mit Apple-Konto), erstellt das Paket (Beta: ZIP, ab Phase 5 Installer; Maxx, 24.12.2026) und hängt sie an ein GitHub-Release. Das ist auch der Weg, die Beta zu verteilen. *(Seit dem 27.12.2026 legt der Tag einen Entwurf mit ZIP und `.pkg` an, den Maxx selbst veröffentlicht: [release-ablauf.md](release-ablauf.md).)*
 - **Nur Apple Silicon:** Intel-Macs werden nicht unterstützt. Es gibt keinen Universal-Build und keinen Intel-Runner.
 - **Kostenkontrolle:** Mac-Minuten zählen bei privaten Repositories zehnfach. Sollte das Repository je privat werden, gilt die Kostenrechnung neu.
 
@@ -662,7 +664,7 @@ Quellen: [JUCE-8-Lizenz im Forum](https://forum.juce.com/t/amendments-to-the-juc
 
 **Fehlerberichte**
 
-- „Diagnose speichern“ erzeugt eine Datei mit technischen Angaben. Du siehst sie Dir an und schickst sie selbst, zum Beispiel an ein GitHub-Issue; SQN sendet nichts. Kommt **vor der Beta** *(Maxx, 24.12.2026: Ohne sie fehlen bei Fehlerberichten die Angaben; noch nicht gebaut)*. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
+- „Diagnose speichern“ erzeugt eine Datei mit technischen Angaben. Du siehst sie Dir an und schickst sie selbst, zum Beispiel an ein GitHub-Issue; SQN sendet nichts. Kommt **vor der Beta** *(Maxx, 24.12.2026: Ohne sie fehlen bei Fehlerberichten die Angaben; seit dem 25.12.2026 gebaut)*. Issue-Vorlagen fragen System, DAW, Version und Schritte ab.
 - Die Diagnose enthält keine Namen, Pfade oder anderen persönlichen Daten. Das prüft ein Test.
 - *(Entschieden Maxx, 24.12.2026, gebaut vor der Beta)*: Zahnrad → „Diagnose speichern …“. Die Person sieht die Textdatei an, speichert sie und gibt sie selbst weiter; SQN sendet nichts und schreibt von allein nichts. Der aktuelle Klang kommt nur mit einem Haken hinein (Standard aus). Eine lokale Logdatei und ein Absturz-Fänger sind **später**, nicht Teil der Beta.
 
@@ -706,7 +708,7 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | 2 Morph und Oberfläche | Parameter-Automation in Live (VST3) und, am Ende der Phase, in Logic (AU) verlustfrei aufgezeichnet und abgespielt. Oberfläche bei 100, 150 und 200 Prozent Skalierung und bei Monitorwechsel korrekt. Undo und Redo über alle Befehle bestanden. Einfach-Ansicht ohne Hilfe bedienbar, geprüft von einer Testperson mit der Standalone-App (entschieden 20.12.2026; die Abnahme mit fünf Einsteigern vor dem Release bleibt, siehe Abschnitt Bedienung für Einsteiger). |
 | 3 Content und Würfel | 10 000 Würfe: Anteil abgelehnter Patches gemessen, keine stillen oder zu lauten Ergebnisse ausgegeben. Gleiche Seeds ergeben gleiche Patches. Jeder Baustein hat Tooltip und Referenz-Wiedergabe. |
 | 4 MCP-Server | Protokoll-Test gegen den offiziellen Inspector. Negativtests: falsches Token, falscher Origin, zu große Anfrage, Zugriff auf geschlossene Instanz. Zwei Instanzen gleichzeitig ohne Vermischung. |
-| 5 Release | **Entscheidung 27.12.2026: 1.0 nur für den Mac, mit Apple-Konto notarisiert; Windows bleibt gekennzeichnete Vorschau, die Windows-Teile gelten ab dem ersten Windows-Release** (`PLAN-phase5.md`). Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (Entscheidung offen, spätestens vor Phase 5). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
+| 5 Release | **Entscheidung 27.12.2026: 1.0 nur für den Mac, mit Apple-Konto notarisiert; Windows bleibt gekennzeichnete Vorschau, die Windows-Teile gelten ab dem ersten Windows-Release** (`PLAN-phase5.md`). Installation und Deinstallation auf sauberen Rechnern mit macOS und Windows. Der Linux-Build läuft in der CI durch. Mac-Build signiert und notarisiert, falls Maxx bis dahin ein Apple-Developer-Konto kauft; sonst Mac-Build ad-hoc signiert mit Installationshinweis (entschieden am 27.12.2026: Konto vor 1.0). Windows-Build signiert. Keine offenen Fehler der Klasse A oder B. Lizenzliste vollständig. |
 
 *Stand 19.12.2026 (Phase 0, Gate für Apple Silicon bestanden):*
 
@@ -753,7 +755,9 @@ Das Plugin wird nur für Apple Silicon (arm64) gebaut, Intel-Macs werden nicht u
 | Live (VST3 und AU) | automatischer Testlauf ohne Fehler (25.12.2026, Stand `c3b1646`: 36 ok, 1 nicht gelaufen). Die Handtests hat Maxx **nicht durchgespielt**. |
 | Logic (AU) | **nicht getestet**, zurückgestellt (Maxx, 25.12.2026). Einmalige Ausnahme von der Regel „Logic am Ende jeder Phase“; vor dem Release wird es nachgeholt. |
 
-**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** **Seit 27.12.2026 ist der MCP-Server in `main` (Maxx: „jetzt gleich“), und der [Plan für Phase 5](PLAN-phase5.md) ist freigegeben.** Vor der Beta fehlen noch: Inspector auf dem aktuellen Stand, ein in Live angenommener Vorschlag, Logic. Gilt für Apple Silicon, Windows bleibt zurückgestellt. Noch vor M3 zu klären sind Marken- und Domain-Prüfung, Testergruppe und Termin (`docs/m3/checkliste.md`).
+**Die Gates von Phase 2 und Phase 3 sind geschlossen (Maxx, 25.12.2026), Phase 4 beginnt.** **Seit 27.12.2026 ist der MCP-Server in `main` (Maxx: „jetzt gleich“), und der [Plan für Phase 5](PLAN-phase5.md) ist freigegeben.** Gilt für Apple Silicon, Windows bleibt zurückgestellt.
+
+*Stand 29.12.2026 (Phase 4 abgeschlossen, Phase 5 läuft):* Der Inspector-Lauf ist wiederholt (27.12.2026, `SPEC-mcp-v0.1.md`, 13.17), ein Vorschlag der KI wurde in Live angenommen (27.12.2026), und `v0.3.0-beta.1` ist seit dem 28.12.2026 öffentlich. **Nicht getestet:** die drei übersprungenen Live-Zeilen (2.1, 3.4, 3.7) und alle Logic-Zeilen von Phase 3; sie werden nicht nachgeholt (Maxx, 27.12.2026, abweichend von der Tabelle oben). Die Marken- und Domain-Prüfung entfällt derzeit (27.12.2026).
 
 **Fehlerklassen**
 
@@ -789,12 +793,12 @@ Das Plugin erscheint als VST3 für Mac und Windows und zusätzlich als AU auf de
 | Schriften | Gebündelt, fünf Schriften unter OFL | Lizenztext beilegen, OFL-Status prüfen |
 | Mac | Code-Signing und Notarisierung | Apple-Entwicklerkonto (vorerst nicht vorhanden, Entscheidung 19.12.2026) |
 | Windows | Code-Signing | Zertifikat |
-| Installer | Beta: ZIP; ab Phase 5 je Plattform ein Installer (Maxx, 24.12.2026) | Auswahl der Werkzeuge |
+| Installer | Beta: ZIP; ab Phase 5 je Plattform ein Installer (Maxx, 24.12.2026); die Mac-Beta hat seit 27.12.2026 ZIP und `.pkg` | Auswahl der Werkzeuge |
 | Datenschutz | Keine Netzwerkanfragen nach außen, MCP nur lokal | Datenschutzhinweis für den MCP-Schalter |
 
 ## Phasen und Meilensteine
 
-Das Projekt läuft in sechs Phasen, und jede endet an einem Gate, das sich hören oder messen lässt. Dauern nennen wir bewusst nicht, weil sie von deiner Zeit abhängen. Wir setzen sie, sobald Phase 0 den Aufwand gezeigt hat. Der detaillierte Plan für Phase 1 steht in `docs/PLAN-phase1.md`. Der Plan für Phase 2 steht in `docs/PLAN-phase2.md`.
+Das Projekt läuft in sechs Phasen, und jede endet an einem Gate, das sich hören oder messen lässt. Dauern nennen wir bewusst nicht, weil sie von deiner Zeit abhängen. Wir setzen sie, sobald Phase 0 den Aufwand gezeigt hat. Der detaillierte Plan für Phase 1 steht in `docs/PLAN-phase1.md`. Der Plan für Phase 2 steht in `docs/PLAN-phase2.md`, für Phase 3 in `docs/PLAN-phase3.md`, für Phase 5 in `docs/PLAN-phase5.md`.
 
 **Empfehlung:** Nach Phase 2 gibt es einen ersten internen Beta-Build für eigene Tracks, denn nur echte Nutzung zeigt, ob Klang und Bedienung tragen. Entschieden: Die erste öffentliche Version enthält den MCP-Server. Phase 4 liegt deshalb vor dem Release, und der Release-Schnitt wird erst nach Phase 5 gezogen.
 
@@ -835,9 +839,9 @@ Die größten Risiken sind der Aufwand für das Patch-Canvas und die Echtzeit-Pe
 
 - Ob 32 Stimmen auf beiden Rechnern laufen (Standard-Oversampling ist entschieden: 4-fach, eine Qualitätsstufe)
 - Größe des Parameter-Pools
-- Name und Marke: Sine Qua Non ist gewählt, offen bleiben Markenregister, Domains und Plugin-Datenbanken
+- Name und Marke: Sine Qua Non ist gewählt, die Prüfung von Markenregister, Domains und Plugin-Datenbanken entfällt derzeit (27.12.2026)
 - Preismodell und Vertrieb
-- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, seit dem 25.12.2026 liegen sie in der festen Bank `presets/factory`)
+- Art der Preset-Bank zum Start (Anzahl entschieden 23.12.2026: 100 bis zum Release, davon 30 bis M3; **Stand 25.12.2026:** Alle 30 sind nach Gehör abgenommen, für die Beta fehlt nichts, seit dem 25.12.2026 liegen sie in der festen Bank `presets/factory`; **Stand 29.12.2026:** 99 Werks-Presets in `main`, die Programme 1 bis 34 sind fest, 40 vorausgewählte Kandidaten warten auf den Hörtest. Mehr als 127 sind erlaubt, die weiteren dann ohne DAW-Programm nur im Preset-Fenster von SQN (Maxx, 28.12.2026, noch nicht gebaut))
 
 ## Technisches Review: Entscheidungen
 
@@ -1027,7 +1031,7 @@ Diese Liste läuft in Phase 0 mit dem Prototyp und danach vor jedem Release. Wä
 
 ### Zu entscheiden
 
-1. **Kennungen jetzt festlegen** (entschieden). Vorschlag: AU-Hersteller-Code „Klrw“, AU-Plugin-Code „Sqn1“, dazu eine feste VST3-Klassen-ID, die einmal erzeugt wird. Vor der Beta wird geprüft, ob die Codes schon vergeben sind.
+1. **Kennungen jetzt festlegen** (entschieden). Vorschlag: AU-Hersteller-Code „Klrw“, AU-Plugin-Code „Sqn1“, dazu eine feste VST3-Klassen-ID, die einmal erzeugt wird. Vor der Beta wird geprüft, ob die Codes schon vergeben sind. *(Entscheidung 27.12.2026: Die Prüfung entfällt für die Beta, die Codes bleiben fest.)*
 2. **Interner Beat-Zähler bei stehendem Transport** (entschieden).
 3. **Latenz fest bei null** (entschieden, mit Oversampling in minimaler Phase). Der Preis ist ein leicht anderer Phasengang, der bei einem Synth kaum zählt.
 4. **Formelsprache nur mit runden Klammern, Potenz als pow() und ^** (entschieden).
@@ -1086,7 +1090,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 | Freigabe des Releases | Wer den Signier-Job auslösen kann, kann in deinem Namen Software veröffentlichen. | Signierschlüssel liegen nur in einer GitHub-Umgebung („Environment“) mit Pflichtfreigabe durch dich. Release-Tags sind geschützt. Drittanbieter-Aktionen werden auf einen festen Commit festgelegt, die Rechte des Standard-Tokens sind minimal, und es gibt keinen Auslöser, der Fork-Code mit Secrets laufen lässt. |
 | Konto und Besitz | Dein GitHub-Konto ist zugleich der Weg zur Signatur. Ein Wechsel von Konto oder Name bricht später Links und Verweise. Der Abschnitt „Projektplanung“ ist angepasst: öffentliches Repository im persönlichen Konto. | Das Repository liegt im persönlichen GitHub-Konto markus-fischbacher, ohne Organisation. Zwei-Faktor-Anmeldung mit Passkey oder Sicherheitsschlüssel, Wiederherstellungscodes offline. Die Sicherung des Quellcodes an einem zweiten Ort gilt wie im Abschnitt „Projektplanung“. Zertifikate, Schlüssel und Wiederherstellungsdaten liegen zusätzlich verschlüsselt außerhalb von GitHub. |
 | Versionen | Hosts und Logic merken sich Plugin-Versionen. Eine Version, die zurückspringt, verwirrt den AU-Zwischenspeicher. | Versionsnummern nach SemVer mit Vorabversionen (zum Beispiel 0.1.0-beta.1). Die Nummer steht an einer einzigen Stelle in CMake, daraus entstehen Plugin-Version, AU-Version, Installer und Tag. Sie wird nie kleiner. Das Format des gespeicherten Zustands hat eine eigene Nummer. Jedes Release hat einen Eintrag in einer Änderungsliste. |
-| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. **Entschieden (Maxx, 23.12.2026):** Werks-Presets bleiben fest im Programm eingebettet statt in einem Systemordner (`SPEC-presetverwaltung-v0.1.md`, Abschnitt 4). **Für die Beta (Maxx, 24.12.2026): ZIP; das `.pkg` kommt in Phase 5.** |
+| Installer | Der Plan nennt „je Plattform ein Installer“ ohne Werkzeug und ohne Zielordner. | Mac: ein .pkg (mit den Bordmitteln pkgbuild und productbuild). VST3 nach /Library/Audio/Plug-Ins/VST3, AU nach /Library/Audio/Plug-Ins/Components, App nach /Applications. Windows: Inno Setup (kostenlos, per Skript in der CI), VST3 nach C:\\Program Files\\Common Files\\VST3. Werks-Presets und Themes liegen schreibgeschützt in einem Systemordner, eigene Presets in einem Benutzerordner, damit ein Update sie nie überschreibt. Die Deinstallation fragt, ob Benutzerdaten bleiben. Live scannt den VST3-Benutzerordner (`~/Library/Audio/Plug-Ins/VST3`) standardmäßig nicht, nur den Systemordner (Test 19.12.2026). Darum installiert der Installer in den Systemordner, oder er sagt klar, dass der Benutzerordner in Live eingeschaltet werden muss. **Entschieden (Maxx, 23.12.2026):** Werks-Presets bleiben fest im Programm eingebettet statt in einem Systemordner (`SPEC-presetverwaltung-v0.1.md`, Abschnitt 4). **Für die Beta (Maxx, 24.12.2026): ZIP; das `.pkg` kommt in Phase 5.** *(Maxx, 27.12.2026: Die Beta enthält beides.)* |
 | Updates ohne Netz | Der Plan sagt „keine Netzwerkanfragen nach außen“. Ein Update-Hinweis im Plugin wäre eine. | Version 1 hat keinen automatischen Update-Check. Neue Versionen erscheinen als GitHub-Release, und das Plugin zeigt in der Hilfe die installierte Version und einen Verweis. Ein Update ist ein Überinstallieren. |
 | Windows-Laufzeit | Plugins, die die Visual-C++-Laufzeit nicht mitbringen, laufen auf frischen Rechnern nicht. | Die Laufzeit wird statisch eingebunden (Mehrfach-Thread-Variante), damit kein Redistributable nötig ist. |
 | Installation auf sauberen Rechnern | Der Plan verlangt „Installation auf sauberen Rechnern“. Gehostete Runner starten bei jedem Job frisch. | Die CI installiert das fertige Paket still auf frischen macOS- und Windows-Runnern, prüft die Dateien, lässt pluginval und auval über die installierte Kopie laufen und deinstalliert wieder. Der Test auf deinen echten Rechnern bleibt Pflicht. |
@@ -1114,7 +1118,7 @@ Der Release-Ingenieur hat Build, CI, Signierung, Installer und Versionierung geg
 4. **Kein automatischer Update-Check in Version 1** (entschieden).
 5. **Repository i**m persönlichen Konto markus-fischbacher, ohne Organisation (entschieden). Der Satz im Abschnitt „Projektplanung“ ist angepasst.
 6. **Dauerlauf nur bei Bedarf, gezielt lokal getestet, nicht in der CI (entschieden). Vor jedem Push oder Pull-Request wird lokal gebaut und getestet, danach läuft die CI**.
-7. **Signierung ohne Notarisierung (Entscheidung 19.12.2026):** Maxx hat kein bezahltes Apple-Developer-Konto und kauft vorerst keines. Ein kostenloses Apple-Konto hilft nicht, es signiert nur für die eigene Entwicklung, nicht für Verteilung oder Notarisierung. Deshalb sind die Mac-Builds bis auf Weiteres nur ad-hoc signiert und nicht notarisiert. Der Gatekeeper blockiert heruntergeladene Builds. Betas bekommen einen kurzen Installationshinweis: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“, oder `xattr -dr com.apple.quarantine`. Bauen und Starten auf dem eigenen Mac ist nicht betroffen. Die Release-Probe am Ende von Phase 0 läuft so: Tag, CI-Build, Ad-hoc-Signatur, unsigniertes `.pkg` in die System-Plugin-Ordner, GitHub-Vorabversion. Die Notarisierung kommt später als ein Schritt dazu. Das entspricht der Windows-Regel (unsignierte Beta mit SmartScreen-Hinweis). **Offen für Maxx, spätestens vor Phase 5:** Konto vor dem ersten öffentlichen Release kaufen oder SQN ohne Notarisierung mit Installationshinweis veröffentlichen. Bis dahin gilt das Gate-Kriterium „Mac-Build signiert und notarisiert“ nur bedingt.
+7. **Signierung ohne Notarisierung (Entscheidung 19.12.2026):** Maxx hat kein bezahltes Apple-Developer-Konto und kauft vorerst keines. Ein kostenloses Apple-Konto hilft nicht, es signiert nur für die eigene Entwicklung, nicht für Verteilung oder Notarisierung. Deshalb sind die Mac-Builds bis auf Weiteres nur ad-hoc signiert und nicht notarisiert. Der Gatekeeper blockiert heruntergeladene Builds. Betas bekommen einen kurzen Installationshinweis: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“, oder `xattr -dr com.apple.quarantine`. Bauen und Starten auf dem eigenen Mac ist nicht betroffen. Die Release-Probe am Ende von Phase 0 läuft so: Tag, CI-Build, Ad-hoc-Signatur, unsigniertes `.pkg` in die System-Plugin-Ordner, GitHub-Vorabversion. Die Notarisierung kommt später als ein Schritt dazu. Das entspricht der Windows-Regel (unsignierte Beta mit SmartScreen-Hinweis). **Offen für Maxx, spätestens vor Phase 5:** Konto vor dem ersten öffentlichen Release kaufen oder SQN ohne Notarisierung mit Installationshinweis veröffentlichen. Bis dahin gilt das Gate-Kriterium „Mac-Build signiert und notarisiert“ nur bedingt. **Entschieden am 27.12.2026:** Die Beta erscheint ohne Konto, gekauft wird vor Release 1.0.
 
 ### Quellen
 

@@ -2,6 +2,7 @@
 
 Stand: 24.12.2026. Phase 3 „Science-Pack, Würfel, Presets“ (`docs/PLAN-phase3.md`). Die Abschnitte 1 und 2 laufen **automatisch**, dort hast Du nichts zu tun. Von Hand bleiben Abschnitt 3 (Ableton Live, etwa 30 Minuten, davon 20 Hören) und am Ende Abschnitt 4 (Logic Pro, etwa 10 Minuten). Apple Silicon, kein Windows.
 Bei `nok` bitte in „Notiz“ schreiben, was Du gesehen oder gehört hast.
+**Stand 29.12.2026:** Phase 3 ist seit dem 25.12.2026 geschlossen. Übersprungene Zeilen sind „nicht getestet“ und werden nicht nachgeholt (Maxx, 27.12.2026).
 
 **Mit dem Testfenster:** Im Entwickler-Build (`SQN_DEV_TOOLS=ON`) öffnet Zahnrad-Menü, „Testfenster öffnen“ diese Tabellen vor dem Plugin.
 

@@ -2,6 +2,8 @@
 
 21.12.2026 · Status: **freigegeben von Maxx (21.12.2026)**, Punkt 5 (Bedienungshilfen) zurückgestellt. Pakete 1 und 2 werden zuerst gebaut.
 
+**Stand 29.12.2026:** Pakete 1 bis 4 sind gebaut (Abschnitte 7 bis 10), Paket 5 (Testmodus der Standalone-App) und Paket 6 (Sonde) nicht. Die Zahlen unten gelten für ihr jeweiliges Datum; die Galerie hat heute 220 Vergleichsbilder (`tests/golden/`).
+
 Auslöser (Maxx, 21.12.2026): „Tests abgeschlossen. Das ist ein recht großer Aufwand. Das müssen wir so bald als möglich automatisieren.“ Das Handprotokoll von Phase 2 hat 126 Zeilen, dazu kommen die Handzeilen aus Phase 1. Ziel: Du machst nur noch, was Ohren, Geschmack oder echte Hardware verlangt. Alles andere läuft per Knopfdruck und trägt sein Ergebnis selbst ins Protokoll ein.
 
 Grundlage: `docs/TESTPROTOKOLL-phase2.md` (Stand mit Deinen Ergebnissen vom 21.12.2026: 124 ok, 2 nok; liegt auf dem Zweig `docs/protocol-phase2-results`), `docs/TESTPROTOKOLL-phase1.md`, `src/plugin/ui_tests.cpp`, `src/plugin/host_test.cpp`, die Kerntests in `core/tests/`, `src/app_logic/app_logic_tests.cpp`, `tools/live-test/` (Live-Fernsteuerung), `tools/protocol/` (Testfenster).

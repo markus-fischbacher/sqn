@@ -1,5 +1,7 @@
 # SQN render probe (Phase 0)
 
+> **Historical (noted 2026-12-29):** a Phase 0 measurement of 2026-12-19. Current plan: [`docs/PLAN.md`](../../docs/PLAN.md).
+
 Gate: "Render probe holds 60 frames per second" (`docs/PLAN.md`, Phase 0). This probe measures it on the Apple M3 Pro. The Windows notebook is set aside for now.
 
 ## Build and run

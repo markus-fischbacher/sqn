@@ -68,7 +68,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Liste nach Kategorie und Rolle, dazu ganze Klänge (mehrere Slots, öffnen sich wie eine Vorlage), Tooltip, **Anhören**, Einsetzen, Aktualisieren-Hinweis, eigener Ordner. Vervollständigung und Hilfe aus den Baustein-Dateien. Deutsch und Englisch.
 - **Ergebnis:** Einen Baustein hören und einsetzen, ohne eine Formel zu lesen.
 - **Test:** UI-Tests in beiden Sprachen, 800×500, alle Themes. Anhören stört laufende Noten nicht (Frage 8).
-- **Stand 23.12.2026:** gebaut (Liste, Einsetzen, Anhören, Aktualisieren-Hinweis, eigener Ordner, Vervollständigung und Hilfe); die Abnahme des Aussehens durch Maxx steht aus. Beschrieben in `SPEC-oberflaeche-v1.0.md`, Abschnitt 12.
+- **Stand 23.12.2026:** gebaut (Liste, Einsetzen, Anhören, Aktualisieren-Hinweis, eigener Ordner, Vervollständigung und Hilfe); die Abnahme des Aussehens durch Maxx stand damals aus (abgenommen am 27.12.2026, Protokoll Zeile 3.3). Beschrieben in `SPEC-oberflaeche-v1.0.md`, Abschnitt 12.
 
 ### 5. Science-Pack Inhalt
 
@@ -91,7 +91,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Jeden Wurf kurz im Hintergrund rendern und messen: still, zu laut, nur Rauschen oder NaN wird verworfen und neu gewürfelt. Danach Pegel angleichen. Grenzwerte: Frage 3. „Nur Rauschen“ heißt: die Energie ist gleichmäßig über alle Tonhöhen verteilt, ohne erkennbare Töne.
 - **Ergebnis:** Kein schlechter Wurf erreicht Dich.
 - **Test:** **10 000 Würfe** mit festen Seeds (Gate-Kriterien 1 und 2). Bericht: Anteil abgelehnt, je Grund und Instrumenttyp. Alle ausgegebenen Patches werden nachgemessen. Zweiter Lauf liefert dieselben Patches.
-- **Stand 24.12.2026:** im Kern gebaut (Prüfungen 3 bis 10, Pegelangleich, Abbrechen). 10 000-er-Lauf mit `sqn_dice_net_run` und `dice_net_report.py` auf Apple Silicon: kein `SQN-D001`, 13 abgelehnte Versuche (alle Pad, Ausklang), zweiter Lauf byte-gleich. Offen: von Maxx gehört (`hoermappe_wuerfel_netz`), Grenzwerte danach bestätigt.
+- **Stand 24.12.2026:** im Kern gebaut (Prüfungen 3 bis 10, Pegelangleich, Abbrechen). 10 000-er-Lauf mit `sqn_dice_net_run` und `dice_net_report.py` auf Apple Silicon: kein `SQN-D001`, 13 abgelehnte Versuche (alle Pad, Ausklang), zweiter Lauf byte-gleich. Offen war damals: von Maxx gehört (`hoermappe_wuerfel_netz`), Grenzwerte danach bestätigt. Beim Abschluss am 25.12.2026 waren die Hörabnahmen der Würfe da (Paket 11).
 
 ### 7a. Engine: ganzer Patch-Wechsel beim Spielen (K1) ✅
 
@@ -106,7 +106,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Inhalt:** Zwei Knöpfe, zwei Stärke-Regler, Instrumenttyp, Sperren, Seed anzeigen und eingeben, Verlauf vor und zurück, Herz. Auch in der Einfach-Ansicht (Einsteiger-Review). Würfel-Hilfe.
 - **Ergebnis:** Würfeln in Plugin und App, während Du spielst.
 - **Test:** Klickfreier Wechsel bei gehaltener Note, Automation bleibt, Undo, Projekt speichern und laden.
-- **Stand 24.12.2026:** gebaut mit Sicherheitsnetz und Herz (Preset-Verwaltung), wartet auf Deine Abnahme des Aussehens (Aussehen: `SPEC-oberflaeche-v1.0.md` 13). Offen: noch nicht von Hand in Live gehört; ob „Speichern“ nach einem Wurf oder Verlaufs-Schritt das vorher geladene Preset kennen soll (bis dahin vergisst SQN die Herkunft, damit nie etwas überschrieben wird).
+- **Stand 24.12.2026:** gebaut mit Sicherheitsnetz und Herz (Preset-Verwaltung), wartet auf Deine Abnahme des Aussehens (Aussehen: `SPEC-oberflaeche-v1.0.md` 13). Offen: noch nicht von Hand in Live gehört; ob „Speichern“ nach einem Wurf oder Verlaufs-Schritt das vorher geladene Preset kennen soll (bis dahin vergisst SQN die Herkunft, damit nie etwas überschrieben wird). **Nachtrag 27.12.2026:** Aussehen abgenommen (Protokoll Zeile 3.3).
 
 ### 9. Preset-Verwaltung
 
@@ -115,6 +115,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Test:** UI-Tests, Host-Tests, pluginval, `auval`. Kaputte oder riesige Dateien im Ordner stören nicht. Live, am Ende Logic.
 - **Stand 24.12.2026 (9a):** Alles außer dem sichtbaren Browser ist gebaut: Kategorien und Tags, `PresetLibrary` mit Suche, Filtern und Favoriten, Speichern, Umbenennen, Löschen, Import und Würfel-Herz (ohne je eine Datei zu verlieren), Original, „geändert“, A/B, Initialisieren, Master bleibt (V16), die Programmliste der DAW (128 Plätze) und `SQN-R001` bis `R009`. Offen: der Browser (9b), Drag-and-Drop im Fenster und die Handtests H1 bis H7.
 - **Stand 24.12.2026 (9b):** Der Browser ist gebaut: Name und Pfeile in der Kopfzeile, Suche und Filter, Liste mit Herz und Angaben, „Speichern unter“ und die Rückfragen, „Mehr“, Zurück zum Original und A/B, Drag-and-Drop, die Hilfeseite „Presets“ (de, en). Offen: die Abnahme des Aussehens (Galerie) und die Handtests H1 bis H7.
+- **Nachtrag 27.12.2026:** Aussehen abgenommen (Protokoll 3.3), H4 und H5 ok (3.5, 3.6), H2 automatisch geprüft. **Nicht getestet** und nicht nachgeholt: H1 von Hand, H3, H6, H7.
 
 ### 10. Preset-Bank
 
@@ -122,6 +123,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Ergebnis:** Von Dir abgenommene Bank unter der AGPLv3.
 - **Stand 25.12.2026:** Alle 30 Presets für die Beta sind nach Gehör abgenommen (Maxx), es fehlt nichts. Sie sind in die feste Bank umgezogen (`presets/factory`, mit `bank.json` für Phrasen und Prüfangaben) und ins Programm eingebettet: 34 Presets im Browser und in der DAW (Programme 1 bis 34), dazu Init. Klang unverändert (Referenz-Wiedergaben bitgleich). `presets/draft` bleibt leer für spätere Kandidaten. Offen für M3 ist hier nichts mehr; bis zum Release folgen 70 weitere.
 - **Stand 28.12.2026:** Aus einer Hörmappe hat Maxx 65 weitere Presets behalten. Alle 65 sind in der Bank (Programme 35 bis 99), damit hat SQN 99 Werks-Presets. 20 davon hatten zuerst eine automatische Prüfung nicht bestanden: 19 wurden repariert und von Maxx am 28.12.2026 nach Gehör freigegeben, „Break Talker“ brauchte nur die Korrektur der Oberfläche („Ordnen“).
+- **Stand 29.12.2026:** 40 vorausgewählte Kandidaten warten auf Maxx' Hörtest. Mehr als 127 Werks-Presets sind erlaubt, die weiteren dann ohne DAW-Programm nur im Preset-Fenster von SQN (Maxx, 28.12.2026, noch nicht gebaut).
 - **Stand 24.12.2026:** Ein Macro kann die Filter-Resonanz steuern (wird gerade gebaut).
 - **Entscheidung Maxx, 25.12.2026 (Hörmappe):** Bei Bass und Pad dreht M1 „Helligkeit“ auch die Resonanz. Bass: 0,167 bis 0,9, beim Laden 0,35. Pad: 0 bis 0,3, beim Laden 0,15 (ein eigenes Macro „Resonanz“ wurde verworfen). Klang beim Laden bitgleich.
 - **Test:** Automatisch: −18 LUFS, kein NaN, kein Gleichanteil, Mono-Verträglichkeit unter 150 Hz, Referenz-Wiedergabe. Gehört: Hörmappe als HTML, Du wählst je Preset ok oder nicht ok.
@@ -134,6 +136,7 @@ Ein **Seed** ist die Startnummer des Zufallsgenerators. Gleiche Nummer, gleiche 
 - **Test:** Testprotokoll Phase 3.
 - **Stand 24.12.2026:** Die automatischen Prüfungen in Live sind gelaufen, ohne Fehler (nur H1 bleibt Handtest). Der erste Lauf fand einen Fehler: Beim VST3 lud Live nach dem Kopieren einer Spur das Werks-Preset über den geänderten Klang. Er ist behoben. „Kein Ton?“-Hilfe, Mac-Paket (`tools/package-mac.sh`) und Beta-Unterlagen (`docs/m3/`) sind gebaut. Offen: Handtests in Live und Logic, Hörabnahmen.
 - **Stand 25.12.2026, Abschluss:** Maxx schließt Phase 3 mit ok. Die drei Gate-Kriterien sind automatisch geprüft und bestanden, die Hörabnahmen der Presets und Würfe sind da. **Nicht getestet:** die Handtests in Live (Klickliste, nicht durchgespielt; Maxx geht davon aus, dass alles funktioniert) und Logic (zurückgestellt). Beides zählt nicht als bestanden und wird vor dem Release nachgeholt. Die übrige Vorbereitung für M3 steht in `docs/m3/checkliste.md`.
+- **Nachtrag 27.12.2026:** Die Klickliste in Live ist gespielt. Die übersprungenen Zeilen (Live 2.1, 3.4, 3.7 und ganz Logic) werden **nicht** nachgeholt und bleiben „nicht getestet“ (Maxx).
 
 ## Arbeitsweise
 

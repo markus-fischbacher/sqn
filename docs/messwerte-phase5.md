@@ -169,6 +169,8 @@ Vorlage `euclid-perc`, eine Note, losgelassen nach 0,26 bis 0,27 s, erster Schla
 
 `.github/workflows/nightly.yml` liegt auf dem Zweig `ci/nightly` (Entwurf-PR #222). Er ist noch nie gelaufen: GitHub startet ihn erst, wenn die Datei auf `main` liegt.
 
+*Nachtrag 29.12.2026:* Die Datei liegt seit PR #222 auf `main`; die Läufe vom 27.12. (von Hand) und 28.12.2026 (Zeitplan) waren grün.
+
 ## Nicht gemessen
 
 - Kein Windows, kein Linux-Zeitverhalten, kein Vergleich Mac gegen Windows (−100 dB aus `CLAUDE.md`).

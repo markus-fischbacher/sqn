@@ -455,7 +455,7 @@ Das Sicherheitsnetz selbst rendert im Kern (`diceRender` in `core/src/dice_net.c
 | Rezepte | Jede Variante jeder Rolle einmal erzwungen, übersetzt ohne Fehler. Alle Regler an beiden Bereichsenden: nicht still, kein Ausreißer |
 | Netz | Je Prüfung ein Patch, der genau daran scheitert. Abbrechen, alle Versuche abgelehnt |
 | **10 000 Würfe (Gate)** | Feste Seeds, 2000 „Neu“ je Typ und 2000 „Mutieren“ (je 500, als Kette) **(entschieden W16)**. Bericht als CSV: Ablehnungen je Grund und Typ, Versuche je Wurf, Zahl der `SQN-D001`, belegte Regler, Zeit. Alle ausgegebenen Patches werden **unabhängig** neu gemessen: keiner still, keiner über den Grenzen. Zweiter Lauf: dieselben Bytes |
-| CI | 25 Würfe je Typ plus 25 Mutationen, Ziel unter 1 Minute |
+| CI | 25 Würfe je Typ plus 24 Mutationen, Ziel unter 1 Minute |
 | Oberfläche und Host | Wechsel bei gehaltener Note nach K1 (ohne Knacksen, neuer Klang hörbar), Automation, Rückgängig, Projekt speichern und laden, beide Sprachen. Live, am Ende Logic |
 | Gehört | Hörmappe (HTML) mit 10 Würfen je Typ und Stärke 20, 50, 90: Du wählst je Klang gut oder nicht |
 

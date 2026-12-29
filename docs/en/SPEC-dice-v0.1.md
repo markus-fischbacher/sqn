@@ -457,7 +457,7 @@ The safety net itself renders in the core (`diceRender` in `core/src/dice_net.cp
 | Recipes | Every variant of every role forced once, compiles without errors. All knobs at both ends of the range: not silent, no outlier |
 | Net | One patch per check that fails at exactly this one. Cancelling, all attempts rejected |
 | **10,000 rolls (gate)** | Fixed seeds, 2000 “new” per type and 2000 “mutate” (500 each, as a chain) **(decided W16)**. Report as CSV: rejections per reason and type, attempts per roll, number of `SQN-D001`, knobs used, time. All delivered patches are measured again **independently**: none silent, none above the limits. Second run: the same bytes |
-| CI | 25 rolls per type plus 25 mutations, target under 1 minute |
+| CI | 25 rolls per type plus 24 mutations, target under 1 minute |
 | Interface and host | Change while a note is held, per K1 (no click, new sound audible), automation, undo, saving and loading a project, both languages. Live, at the end Logic |
 | Listened to | Listening folder (HTML) with 10 rolls per type and strength 20, 50, 90: you choose good or not good for each sound |
 

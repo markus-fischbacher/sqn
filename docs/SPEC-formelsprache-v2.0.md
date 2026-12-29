@@ -1,8 +1,8 @@
 # SQN-Formelsprache – Sprachversion 2: neue eingebaute Operatoren
 
-**Status: Freigegeben von Maxx am 23.12.2026.** Stand 23.12.2026. Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Der Bau läuft seit dem 23.12.2026 (`PLAN-phase3.md`).
+**Status: Freigegeben von Maxx am 23.12.2026.** Stand 29.12.2026 (am 29.12.2026 nur redaktionell an den Stand des Codes angeglichen, keine Regel geändert). Ergänzt `SPEC-formelsprache-v1.0.md`. Was dort steht, gilt weiter, wenn hier nichts anderes steht. Gebaut ab dem 23.12.2026 (`PLAN-phase3.md`).
 
-Was mit **(entschieden Lx)** markiert ist, hat Maxx am 23.12.2026 entschieden. Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“.
+Was mit **(entschieden Lx)** markiert ist, hat Maxx am 23.12.2026 entschieden (L18 und L19 am 24.12.2026). Frage, Möglichkeiten und Grund stehen am Ende unter „Entscheidungen“.
 
 ## 1. Umfang
 
@@ -22,7 +22,7 @@ Die vier Gruppen lassen sich nicht als Baustein-Datei schreiben: Sie brauchen Zu
 | `bltri(ph)` | Dreieck ohne Aliasing | −1 bis 1 | Osc, Shaper | letzte Phase |
 | `phasor(f)` | Phase, die `f`-mal pro Sekunde von 0 bis 1 läuft (entschieden L14) | 0 bis kurz unter 1 | alle | eine Zahl |
 
-„Alle“ heißt auch Note-Index, Steuerformeln von Morph-Knoten und Parameter-Morph. „Osc, Shaper“ sind die Rollen mit Rechenrate „schnell“. In einer langsamen Rolle (rund 1500 Werte pro Sekunde) sind Rauschen und bandbegrenzte Wellen ein Prüferfehler mit neuer ID (nächste freie `SQN-P`-Nummer). Der Fehlertext nennt den Ersatz: `randstep` oder `saw`.
+„Alle“ heißt auch Note-Index, Steuerformeln von Morph-Knoten und Parameter-Morph. „Osc, Shaper“ sind die Rollen mit Rechenrate „schnell“. In einer langsamen Rolle (rund 1500 Werte pro Sekunde) sind Rauschen und bandbegrenzte Wellen ein Prüferfehler (`SQN-P041`). Der Fehlertext nennt den Ersatz: `randstep` oder `saw`.
 
 **Warum:** Rauschen mit „einem Wert je Rechenschritt“ hinge in langsamen Rollen an der Samplerate. Und eine bandbegrenzte Welle als LFO bringt nichts.
 
@@ -41,7 +41,7 @@ Alle neun Funktionen sind **Operatoren mit Zustand** wie `integ`: nie vorab ausg
 | Slot aus (Bypass) | Zustand steht und läuft beim Einschalten dort weiter (bestehende Regel 2) |
 | Loslassen, Sustain-Pedal | Keine Wirkung |
 
-Der Speicherblock je Operator ist heute rund 48 Byte groß. Er muss für Lorenz (fünf `double`) und Rosa (Filter, sieben `double`) wachsen, auf etwa 64 bis 80 Byte. Er wird wie heute vorab angelegt. Der Audio-Thread fordert keinen Speicher an.
+Der Speicherblock je Operator ist für Lorenz (fünf `double`) und Rosa (Filter, sieben `double`) gewachsen und heute 120 Byte groß. Er wird vorab angelegt. Der Audio-Thread fordert keinen Speicher an.
 
 ### 2.2 Seeds: gleicher Patch, gleiche Noten, gleicher Klang
 
@@ -272,7 +272,7 @@ n >  n0:  s(n) = sin(a) / a   mit   a = π * (n - n0) / (N + 1 - n0)
 
 `breite` wird auf 0 bis 1 begrenzt. `blsqr` hat eine Phasen-Historie, nicht zwei.
 
-Die Tabellen entstehen einmal beim Laden, außerhalb des Audio-Threads, für alle Stimmen gemeinsam (rund 1 MiB für Sägezahn und Dreieck). Dafür braucht es 4096 Sinuswerte in `double` aus eigener Rechnung, die Summen sind dann nur Nachschlagen, Multiplizieren und Addieren. Ein `double`-Sinus fehlt heute in der Mathe-Bibliothek.
+Die Tabellen entstehen einmal beim Laden, außerhalb des Audio-Threads, für alle Stimmen gemeinsam (rund 1 MiB für Sägezahn und Dreieck). Dafür braucht es 4096 Sinuswerte in `double` aus eigener Rechnung, die Summen sind dann nur Nachschlagen, Multiplizieren und Addieren. Den `double`-Sinus dafür liefert die eigene Mathe-Bibliothek (`sinTurnD`).
 
 ### 5.2 Nachgerechnet
 
@@ -309,7 +309,7 @@ Drei Folgen, die Du kennen solltest:
 | Teil | Festlegung |
 | --- | --- |
 | Signatur | `phasor(f)`, ein Argument: Frequenz in Hz |
-| Bereich | Ausgabe 0 bis kurz unter 1. `f` wird auf −20 000 bis 20 000 begrenzt (Startwert, beim Bauen zu bestätigen). Negative Werte laufen rückwärts |
+| Bereich | Ausgabe 0 bis kurz unter 1. `f` wird auf −20 000 bis 20 000 begrenzt (so gebaut). Negative Werte laufen rückwärts |
 | Rollen | alle, auch Note-Index und Steuerformeln |
 | Gedächtnis | eine `double`-Zahl `p` je Stimme und Aufruf, kein Seed |
 | Start | `p = 0` |
@@ -331,7 +331,7 @@ ist p >= 1, dann p = 0
 - **Samplerate:** `dt` ist 1 durch die Rate des Slots, `f` sind Hertz. Bei festem `f` steht die Phase nach gleicher Zeit bei jeder Samplerate an derselben Stelle (bis auf Rundung). Ändert sich `f` während des Spielens, lesen verschiedene Sampleraten es zu leicht anderen Zeitpunkten. Gleiche Samplerate bleibt bitgleich.
 - **Aliasing:** `phasor` selbst glättet nichts. `sin(tau * phasor(f))` ist sauber, `saw(phasor(f))` faltet wie `saw(ph)`. Für saubere Kanten: `blsaw(phasor(f))`, die Frequenz wird dort aus der Phase gemessen (5.1).
 - **Oversampling-Automatik:** `phasor` zählt wie `integ` mit demselben Argument.
-- **Kosten:** nicht gemessen, Schätzwert 3 ns je Stimme und Sample. Verbindlich erst durch `sqn_bench --cost-ops`.
+- **Kosten:** mit `sqn_bench --cost-ops` gemessen, Gewicht 4,6 ns je Stimme und Sample in schnellen Slots (Abschnitt 8).
 
 **Verhältnis zu `ph` und `integ`:**
 
@@ -372,9 +372,20 @@ Gemessen am 23.12.2026 auf dem M3 Pro mit einer Wegwerf-Schleife in C++ (`-O2 -f
 | Lorenz, ein Runge-Kutta-Schritt | 41 | 1,6 bei `freq` 2000 | 100 |
 | `randstep`, `bl…`, `phasor` | nicht gemessen | | 3 bis 10, Schätzwert |
 
-Die Gewichte sind Platzhalter. Verbindlich werden sie erst durch `sqn_bench --cost-ops` in der echten Engine, mit 50 Prozent Zuschlag wie bei den anderen Operatoren mit Zustand. Für langsame Rollen zählt der Wert je Tick.
+Die Gewichte in dieser Tabelle waren Platzhalter. Verbindlich sind die mit `sqn_bench --cost-ops` in der echten Engine gemessenen Werte mit 50 Prozent Zuschlag wie bei den anderen Operatoren mit Zustand (`core/src/cost.cpp`). Für langsame Rollen zählt der Wert je Tick.
 
-**Folge:** `lorenz` in einem schnellen Slot ist der teuerste Befehl der Sprache (zum Vergleich: `pow` 9,5). Mit den vorläufigen Gewichten gerechnet bleiben bei einem Aufruf die vollen 32 Stimmen (rechnerisch etwa 40), bei zwei Aufrufen in zwei Slots noch etwa 21. Darunter greift die bestehende Meldung `SQN-P034`.
+| Operator | schnell (ns je Stimme und Sample) | langsam (ns je Stimme und Tick) |
+| --- | --- | --- |
+| `noise` | 1,2 | nicht erlaubt |
+| `pink` | 7,7 | nicht erlaubt |
+| `randstep` | 1,9 | 3,2 |
+| `logistic` | 4,4 | 3,5 |
+| `lorenz` | 48 | 66 |
+| `phasor` | 4,6 | 2,0 |
+| `blsaw`, `bltri` | 9,1 | nicht erlaubt |
+| `blsqr` | 13,7 | nicht erlaubt |
+
+**Folge:** `lorenz` in einem schnellen Slot ist der teuerste Befehl der Sprache (zum Vergleich: `pow` 9,5). Ein Patch, dessen einziger teurer Teil `lorenz` ist, behält bei einem oder zwei Aufrufen die vollen 32 Stimmen, bei vier noch 22, bei acht 11. Unter der eingestellten Stimmenzahl greift die bestehende Meldung `SQN-P034`.
 
 ## 9. Sprachversion 2 im Patch
 
@@ -386,7 +397,7 @@ Die Gewichte sind Platzhalter. Verbindlich werden sie erst durch `sqn_bench --co
 | Patch mit Version 1 laden | Die neuen Namen sind unbekannt (`SQN-P015`) wie bisher. Erst wenn Du eine Formel mit einem neuen Namen eingibst, wird der Patch Version 2 (entschieden L13) | Sonst könnte ein alter Patch mit einem Tippfehler plötzlich anders klingen |
 | Migration | Keine. Kein Text, keine Zahl und kein Rechenschritt bestehender Funktionen ändert sich | **Jeder bestehende Patch klingt bitgleich** |
 
-Die Funktionsdaten (`core/reference/functions.json`) bekommen die neun Einträge. Daraus entstehen wie heute Referenz, Tooltips in Deutsch und Englisch, Editor-Hilfe und MCP-Texte.
+Die Funktionsdaten (`core/reference/functions.json`) enthalten die neun Einträge. Daraus entstehen wie heute Referenz, Tooltips in Deutsch und Englisch, Editor-Hilfe und MCP-Texte.
 
 ## 10. Tests
 
@@ -404,7 +415,7 @@ Die Funktionsdaten (`core/reference/functions.json`) bekommen die neun Einträge
 | Samplerate | 44,1, 48, 96 kHz: Terzband-Pegel innerhalb einer Grenze, die beim Code aus Messungen festgelegt wird |
 | Aliasing | Sinus-Sweep-Maß aus Phase 1 für `bl…`, Ziel −60 dB, auch beim Gleiten |
 | Kosten | Gewichte gemessen, Schätzung nie unter der Messung |
-| Alte Patches | Archiv `v1` bis `v3`, Vorlagen und Werks-Presets: gleiche Render-Hashes, gleiche Bytes beim Speichern. Neuer Archivordner für Patches mit Sprachversion 2 |
+| Alte Patches | Archiv `v1` bis `v5`, Vorlagen und Werks-Presets: gleiche Render-Hashes, gleiche Bytes beim Speichern. Neuer Archivordner für Patches mit Sprachversion 2 |
 | Echtzeit und Fuzzing | RealtimeSanitizer, Parser- und Patch-Fuzzer mit den neuen Namen |
 
 ## 11. Grenzen der Sprache aus dem Science-Pack-Prototyp

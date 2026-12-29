@@ -1,10 +1,10 @@
 # SQN formula language – Language version 2: new built-in operators
 
-English translation of `docs/SPEC-formelsprache-v2.0.md` as of commit 9a1dd54. The German version is authoritative.
+English translation of `docs/SPEC-formelsprache-v2.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
-**Status: Approved by Maxx on 23.12.2026.** As of 23.12.2026. Supplements `SPEC-formelsprache-v1.0.md`. What is written there stays valid unless something else is written here. Building has been running since 23.12.2026 (`PLAN-phase3.md`).
+**Status: Approved by Maxx on 23.12.2026.** As of 29.12.2026 (on 29.12.2026 only brought in line with the code, editorial changes, no rule changed). Supplements `SPEC-formelsprache-v1.0.md`. What is written there stays valid unless something else is written here. Built from 23.12.2026 on (`PLAN-phase3.md`).
 
-What is marked **(decided Lx)** was decided by Maxx on 23.12.2026. Question, options and reason are at the end under “Decisions”.
+What is marked **(decided Lx)** was decided by Maxx on 23.12.2026 (L18 and L19 on 24.12.2026). Question, options and reason are at the end under “Decisions”.
 
 ## 1. Scope
 
@@ -24,7 +24,7 @@ The four groups cannot be written as a block file: They need randomness, a memor
 | `bltri(ph)` | triangle without aliasing | −1 to 1 | Osc, Shaper | last phase |
 | `phasor(f)` | phase that runs from 0 to 1 `f` times per second (decided L14) | 0 to just below 1 | all | one number |
 
-“All” also means Note-Index, control formulas of morph nodes and parameter morph. “Osc, Shaper” are the roles with compute rate “fast”. In a slow role (about 1500 values per second), noise and band-limited waves are a validator error with a new ID (next free `SQN-P` number). The error text names the replacement: `randstep` or `saw`.
+“All” also means Note-Index, control formulas of morph nodes and parameter morph. “Osc, Shaper” are the roles with compute rate “fast”. In a slow role (about 1500 values per second), noise and band-limited waves are a validator error (`SQN-P041`). The error text names the replacement: `randstep` or `saw`.
 
 **Why:** Noise with “one value per computation step” would depend on the sample rate in slow roles. And a band-limited wave as an LFO is of no use.
 
@@ -43,7 +43,7 @@ All nine functions are **stateful operators** like `integ`: never computed in ad
 | Slot off (bypass) | State stands still and continues from there when switched on (existing rule 2) |
 | Release, sustain pedal | No effect |
 
-The memory block per operator is today about 48 bytes. It has to grow for Lorenz (five `double`) and pink (filter, seven `double`), to about 64 to 80 bytes. As today, it is allocated in advance. The audio thread requests no memory.
+The memory block per operator has grown for Lorenz (five `double`) and pink (filter, seven `double`) and is 120 bytes today. It is allocated in advance. The audio thread requests no memory.
 
 ### 2.2 Seeds: same patch, same notes, same sound
 
@@ -274,7 +274,7 @@ n >  n0:  s(n) = sin(a) / a   with   a = π * (n - n0) / (N + 1 - n0)
 
 `width` is limited to 0 to 1. `blsqr` has one phase history, not two.
 
-The tables are built once on loading, outside the audio thread, for all voices together (about 1 MiB for sawtooth and triangle). For this 4096 sine values in `double` from own computation are needed, the sums are then only look-up, multiplication and addition. A `double` sine is missing in the math library today.
+The tables are built once on loading, outside the audio thread, for all voices together (about 1 MiB for sawtooth and triangle). For this 4096 sine values in `double` from own computation are needed, the sums are then only look-up, multiplication and addition. The `double` sine for this comes from the own math library (`sinTurnD`).
 
 ### 5.2 Checked
 
@@ -311,7 +311,7 @@ Three consequences you should know:
 | Part | Definition |
 | --- | --- |
 | Signature | `phasor(f)`, one argument: frequency in Hz |
-| Range | Output 0 to just below 1. `f` is limited to −20,000 to 20,000 (starting value, to be confirmed when building). Negative values run backwards |
+| Range | Output 0 to just below 1. `f` is limited to −20,000 to 20,000 (built this way). Negative values run backwards |
 | Roles | all, also Note-Index and control formulas |
 | Memory | one `double` number `p` per voice and call, no seed |
 | Start | `p = 0` |
@@ -333,7 +333,7 @@ if p >= 1, then p = 0
 - **Sample rate:** `dt` is 1 divided by the rate of the slot, `f` is hertz. With fixed `f` the phase is at the same place after the same time at every sample rate (except for rounding). If `f` changes during playing, different sample rates read it at slightly different times. The same sample rate stays bit-identical.
 - **Aliasing:** `phasor` itself smooths nothing. `sin(tau * phasor(f))` is clean, `saw(phasor(f))` folds like `saw(ph)`. For clean edges: `blsaw(phasor(f))`, the frequency is measured from the phase there (5.1).
 - **Oversampling automatic:** `phasor` counts like `integ` with the same argument.
-- **Cost:** not measured, estimate 3 ns per voice and sample. Binding only through `sqn_bench --cost-ops`.
+- **Cost:** measured with `sqn_bench --cost-ops`, weight 4.6 ns per voice and sample in fast slots (section 8).
 
 **Relation to `ph` and `integ`:**
 
@@ -374,9 +374,20 @@ Measured on 23.12.2026 on the M3 Pro with a throwaway loop in C++ (`-O2 -ffp-con
 | Lorenz, one Runge-Kutta step | 41 | 1.6 at `freq` 2000 | 100 |
 | `randstep`, `bl…`, `phasor` | not measured | | 3 to 10, estimate |
 
-The weights are placeholders. They only become binding through `sqn_bench --cost-ops` in the real engine, with 50 percent surcharge as with the other stateful operators. For slow roles the value per tick counts.
+The weights in this table were placeholders. Binding are the values measured with `sqn_bench --cost-ops` in the real engine, with 50 percent surcharge as with the other stateful operators (`core/src/cost.cpp`). For slow roles the value per tick counts.
 
-**Consequence:** `lorenz` in a fast slot is the most expensive instruction of the language (for comparison: `pow` 9.5). Computed with the preliminary weights, with one call the full 32 voices remain (arithmetically about 40), with two calls in two slots still about 21. Below that the existing message `SQN-P034` takes effect.
+| Operator | fast (ns per voice and sample) | slow (ns per voice and tick) |
+| --- | --- | --- |
+| `noise` | 1.2 | not allowed |
+| `pink` | 7.7 | not allowed |
+| `randstep` | 1.9 | 3.2 |
+| `logistic` | 4.4 | 3.5 |
+| `lorenz` | 48 | 66 |
+| `phasor` | 4.6 | 2.0 |
+| `blsaw`, `bltri` | 9.1 | not allowed |
+| `blsqr` | 13.7 | not allowed |
+
+**Consequence:** `lorenz` in a fast slot is the most expensive instruction of the language (for comparison: `pow` 9.5). A patch whose only expensive part is `lorenz` keeps the full 32 voices with one or two calls, still 22 with four and 11 with eight. Below the set number of voices the existing message `SQN-P034` takes effect.
 
 ## 9. Language version 2 in the patch
 
@@ -388,7 +399,7 @@ The weights are placeholders. They only become binding through `sqn_bench --cost
 | Loading a patch with version 1 | The new names are unknown (`SQN-P015`) as before. Only when you enter a formula with a new name does the patch become version 2 (decided L13) | Otherwise an old patch with a typo could suddenly sound different |
 | Migration | None. No text, no number and no computation step of existing functions changes | **Every existing patch sounds bit-identical** |
 
-The function data (`core/reference/functions.json`) get the nine entries. As today, reference, tooltips in German and English, editor help and MCP texts are generated from them.
+The function data (`core/reference/functions.json`) contain the nine entries. As today, reference, tooltips in German and English, editor help and MCP texts are generated from them.
 
 ## 10. Tests
 
@@ -406,7 +417,7 @@ The function data (`core/reference/functions.json`) get the nine entries. As tod
 | Sample rate | 44.1, 48, 96 kHz: third-octave band levels within a limit that is set from measurements with the code |
 | Aliasing | Sine sweep measure from Phase 1 for `bl…`, target −60 dB, also when gliding |
 | Cost | Weights measured, estimate never below the measurement |
-| Old patches | Archive `v1` to `v3`, templates and factory presets: same render hashes, same bytes on saving. New archive folder for patches with language version 2 |
+| Old patches | Archive `v1` to `v5`, templates and factory presets: same render hashes, same bytes on saving. New archive folder for patches with language version 2 |
 | Real time and fuzzing | RealtimeSanitizer, parser and patch fuzzers with the new names |
 
 ## 11. Limits of the language from the science pack prototype

@@ -22,8 +22,9 @@ cases (size, depth, value count, long numbers, BOM, NUL) and JSON-character garb
 Voice modes and events (section 5b of `fuzz_main.cpp`, `checkEvents` in `fuzz_common.h`): a random script of `process()` calls (block sizes
 0 to 2000, sorted events with out-of-range notes and NaN/infinity values, odd host tempo and position, 40 % of the calls with host info)
 and of setter calls between them (Poly/Mono/Legato switches, polyphony -4..40, glide, bend range, tuning, unison, knobs, macros, morph and
-XY positions, immediate note on/off, patch swaps between up to 4 patches). Checked: finite output, never above 0 dBFS (limiter on), never
-more voices than the pool, and the same script played twice gives the same bits. (The engine has no sustain pedal: sustain is not part of the core.)
+XY positions, immediate note on/off, sustain pedal, patch swaps between up to 4 patches). The events include CC 1, 64, 120, 121 and 123 with
+raw values out of range. Checked: finite output, never above 0 dBFS (limiter on), never more voices than the pool, the mod wheel stays
+within 0..1, pedal state and voice state agree, and the same script played twice gives the same bits.
 
 ## 2. libFuzzer (coverage guided)
 

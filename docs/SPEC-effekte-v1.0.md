@@ -1,6 +1,7 @@
 # Spezifikation Effekte v1.0 (Phase 2, Paket 11)
 
 **Status:** freigegeben von Maxx am 21.12.2026 („Alle Vorschläge übernehmen“); Nachtrag am 21.12.2026: Macro-Bindung an Effekt-Regler und logarithmische Grenzfrequenzen (Abschnitte 9a, 9b). Die Regeln stammen aus `PLAN.md` („Eigene Effekte“, „Klang und Signalverarbeitung“, Abschnitt „Schwanz und Leerlauf“). Festlegungen, die der Plan offen ließ, sind als „Freigegeben (Maxx, 21.12.2026)“ markiert. Die Klang-Standardwerte bleiben nach Maxx' Hörtest änderbar.
+**Redaktionelle Korrektur (29.12.2026):** Angaben an den Stand des Codes angeglichen (Format-Versionen, Zahl der Host-Parameter, Werks-Presets, Patch-Wechsel), keine Regel geändert.
 **Gilt für:** Plugin (VST3, AU) und Standalone-App auf macOS Apple Silicon. Windows bleibt Ziel, ist zurückgestellt.
 **Code:** `core/include/sqn/effects.h`, `core/src/effects.cpp`; Einbau in `engine.cpp` (`Synth::renderChunk`), Kostenregel in `cost.cpp`, Einstellungen in `document.h`, Host-Parameter in `host_params.h`, Oberfläche `SidePanels.cpp` (Klasse `EffectsPanel`, Tab „Effekte“). **Tests:** `core/tests/effects_tests.cpp`, `sqn_host_tests`, `sqn_ui_tests`, Fuzzer (`core/fuzz`). **Messwerte:** `docs/messwerte-phase2.md`.
 
@@ -97,7 +98,7 @@ Ein **Feedback Delay Network (FDN)**: 4, 8 oder 16 Verzögerungsleitungen mit Pr
   - Der Schwanz, den `getTailLengthSeconds()` meldet, kommt aus den **neuen** Einstellungen; ein ausklingender Effekt zählt dort nicht mehr. Das betrifft nur einen Offline-Bounce, der mitten im Export das Preset wechselt, und ist so gewollt.
   - Getestet in `sqn_effects_tests` („Presetwechsel“): Schwanz klingt nach dem Wechsel weiter (nicht unter 30 % in den ersten 300 ms), fällt danach unter −130 dB, kein Knacken; auch der Weg über die `Session` (`SetPatch`).
 - **Aus mit dem eigenen Schalter ist 50 ms Ausblenden**, dann steht der Effekt (null Rechenzeit, Abschnitt 2). Ein Hall, der klingt und mit dem Ein/Aus-Schalter des Effekts (oder per Automation) ausgeschaltet wird, endet also nach 50 ms. **Freigegeben (Maxx, 21.12.2026):** Ein Schalter, den Du selbst bedienst, soll sofort wirken. Ein „Ausklingen lassen“ auch hier wäre die Alternative.
-- Die **Stimmen** eines alten Patches laufen beim Patch-Wechsel weiter (wie bisher); der Effekt hört sie wie jede andere Stimme.
+- Die **Stimmen** eines alten Patches laufen beim Patch-Wechsel weiter (wie bisher); der Effekt hört sie wie jede andere Stimme. *(Ab Phase 3 gilt für den Wechsel ganzer Patches stattdessen `SPEC-presetverwaltung-v0.1.md`, 9.1: Die alten Stimmen blenden in etwa 10 ms aus, die Effekt-Fahnen klingen weiter.)*
 - **Noten-Aus-Befehle** (CC 123 und CC 120) betreffen nur die Stimmen. Auch „Alle Töne aus“ (CC 120) schneidet den Hall-Schwanz **nicht** ab. **Vorschlag:** so lassen. Der **Panik-Knopf** (SPEC-oberflaeche, Abschnitt 2) löscht dagegen auch die Schwänze: Er blendet die Effekt-Ausgabe in etwa 30 ms aus und leert danach die Puffer. **Freigegeben (Maxx, 21.12.2026).**
 
 ## 6. Schwanzlänge für den Host
@@ -116,10 +117,10 @@ Alle Effekte aus: 0 s. Die Zahl kommt aus den Einstellungen und dem letzten beka
 
 Die Effekt-Einstellungen stehen in `settings`. Das Format ist eine **Erweiterung**, die ein älteres Programm nicht ohne Klangänderung ignorieren kann (es ließe den Hall weg). Nach der Regel der Patch-Spezifikation (Abschnitt 5) heißt das: **Format-Version 3, aber nur wenn nötig**.
 
-- Eine Effekt-Einstellung wird **nur geschrieben, wenn sie vom Standard abweicht**. Alle bisherigen Dateien und alle Werks-Presets bleiben byte-identisch (Speichern, Laden, Speichern ändert nichts), und ihre Render-Prüfsummen bleiben gleich.
-- Weicht **irgendeine** Effekt-Einstellung vom Standard ab **oder** bindet ein Macro einen Effekt-Regler (Abschnitt 9b), schreibt SQN `"formatVersion": 3`. Sonst bleibt es bei 1 oder 2 (Morph, XY, Macro-Bindung).
+- Eine Effekt-Einstellung wird **nur geschrieben, wenn sie vom Standard abweicht**. Alle Dateien ohne geänderte Effekt-Einstellung bleiben byte-identisch (Speichern, Laden, Speichern ändert nichts), und ihre Render-Prüfsummen bleiben gleich.
+- Weicht **irgendeine** Effekt-Einstellung vom Standard ab **oder** bindet ein Macro einen Effekt-Regler (Abschnitt 9b), schreibt SQN `"formatVersion": 3`. Sonst bleibt es bei 1 oder 2 (Morph, XY, Macro-Bindung). Höhere Nummern gehen vor: 4 (Bausteine) und 5 (Macro an der Filter-Resonanz oder wechselnder Beginn der Schwingung), siehe Patch-Spezifikation, Abschnitt 5.
 - Ältere Dateien (Format 1 und 2) laden unverändert, die Effekte sind aus, der Klang ist bit-gleich.
-- Eine neuere Datei (Format 4 und höher) lädt dieses Programm nicht (`SQN-F010`). Die Fehlermeldung nennt jetzt „Version 4, bis 3“.
+- Eine neuere Datei (Format 6 und höher) lädt dieses Programm nicht (`SQN-F010`). Die Fehlermeldung nennt dann zum Beispiel „Version 6, bis 5“.
 
 Bereich und Typ der Einstellungen werden beim Laden wie bei jeder Einstellung geprüft (Schalter und Auswahl müssen ganze Zahlen sein; Bereichsfehler sind `SQN-F014`).
 
@@ -135,7 +136,7 @@ Die Kosten (Modell, Referenzrechner Apple M3 Pro, ns je Ausgabe-Sample, mit Sich
 
 `PLAN.md` sagt: Die Effekt-Regler stehen „in der Parameterliste direkt hinter den Macros“. **Das geht nicht**, ohne freigegebene Parameter umzusortieren: Die Liste ist seit Phase 1 eingefroren (Entscheidung 15, Test `host_param_ids.txt`), und AU sortiert nach dem Versionshinweis, der die Position in der Liste ist. Eine Umordnung ließe alte Projekte ihre Automation verlieren.
 
-**Festlegung (Entschieden, Maxx, 21.12.2026):** Die 19 Effekt-Regler stehen **am Ende**, hinter den Morph-Positionen (Positionen 81 bis 99), mit den Versionshinweisen 81 bis 99. Alte Projekte behalten ihre Automation. Die Reihenfolge in der Oberfläche ist davon unabhängig (eigener Tab „Effekte“).
+**Festlegung (Entschieden, Maxx, 21.12.2026):** Die 19 Effekt-Regler stehen **am Ende**, hinter den Morph-Positionen (Positionen 81 bis 99), mit den Versionshinweisen 81 bis 99 (danach folgen seit dem Slot-Bypass die 8 Schalter „Slot n On“ auf 100 bis 107). Alte Projekte behalten ihre Automation. Die Reihenfolge in der Oberfläche ist davon unabhängig (eigener Tab „Effekte“).
 
 Folge: Live zeigt die Parameter nur nach „Konfigurieren“ (Phase-1-Befund); die Effekt-Regler müssen deshalb in SQNs eigenem Fenster bedienbar sein (sind sie, Tab „Effekte“).
 
@@ -164,7 +165,7 @@ Folge: Live zeigt die Parameter nur nach „Konfigurieren“ (Phase-1-Befund); d
 
 - `sqn_effects_tests`: Tabellen und Standardwerte, **Aus = Bypass** (die Kette rührt nichts an, `active()` ist falsch), **Blockgrößen 1, 7, 64, 333, 4096 bit-gleich** für jeden Effekt, mit und ohne Host-Tempo, endliche Ausgabe unter Zufall (alle Regler, ungültige Werte, NaN, Unendlich, riesige Eingaben, Stille), Rückkopplung am Anschlag bleibt beschränkt und klingt ab, **Schwanz** unter −80 dB nach der gemeldeten Länge, **Leerlauf** (exakte Nullen nach dem Schwanz), **Umschalten ohne Knackser** (13 Änderungen, größter Sprung nach dem Umschalten höchstens das Doppelte davor), **Tempo-Sync** gleich der freien Zeit in ms und Tempowechsel ohne Sprung, Pegel, Patch-Datei (Format 3, Rundlauf, byte-gleich ohne Effekte, ältere Formate, Fehlerfälle), keine Neuübersetzung beim Ändern eines Effekt-Reglers, Kostenregel.
 - Macro-Bindung und Log-Abbildung: `sqn_effects_tests` („Macros“: Befehle, Wert, Vorrang vor Automation, Schalter, Datei-Rundlauf, alte Dateien, Fehlerfälle), `sqn_host_params_tests` (0 → min, 1 → max, Mitte, streng steigend, Umkehrung, die Zahl und Reihenfolge der IDs, alle anderen Einstellungen linear), `sqn_ui_tests` (Menü, Anzeige, Band, Schalter, Schieber mit Log-Gefühl).
-- `sqn_host_tests` (VST3 und AU): 99 Parameter, Namen, Standardwerte, Schalter als Zwei-Schritt-Parameter, Anzeigetexte, **Schwanzlänge** (aus: 0 s, Hall 2 s: 2,68 s, 10 s gedeckelt), Hall klingt nach dem Notenende weiter, drei Abtastraten, Blockgrößen-Gleichheit durch den Host.
+- `sqn_host_tests` (VST3 und AU): 107 Parameter, Namen, Standardwerte, Schalter als Zwei-Schritt-Parameter, Anzeigetexte, **Schwanzlänge** (aus: 0 s, Hall 2 s: 2,68 s, 10 s gedeckelt), Hall klingt nach dem Notenende weiter, drei Abtastraten, Blockgrößen-Gleichheit durch den Host.
 - Fuzzer (`core/fuzz`): Effekt-Setzer in den Ereignis-Skripten, zufällige Dokumente mit Effekten werden gespeichert und geladen.
 - `sqn_rtsan_tests`: Effekte werden im Echtzeit-Bereich umgeschaltet (läuft nur mit clang ≥ 20, im CI-Job „RealtimeSanitizer“).
 - Presetwechsel: Schwanz klingt weiter und klingt aus, kein Knacken, Benutzerschalter blendet in 50 ms aus (`sqn_effects_tests`).

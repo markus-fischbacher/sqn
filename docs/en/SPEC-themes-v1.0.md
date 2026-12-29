@@ -1,8 +1,9 @@
 # Specification of the theme format v1.0 (Phase 2, package 3)
 
-English translation of `docs/SPEC-themes-v1.0.md` as of commit 9a1dd54. The German version is authoritative.
+English translation of `docs/SPEC-themes-v1.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
 **Status:** Approved (Maxx, 20.12.2026), implemented in Phase 2, package 3 (deviations and additions: section “Implementation” at the end).
+**Editorial correction (29.12.2026):** Statements brought in line with the code, no rule changed.
 **Format version:** 1.
 **Sources:** `PLAN.md` (section “Themes”, review “Operation and user interface”), the three mockups `look-a-neon-cyber.html`, `look-b-industrial.html`, `look-c-oszilloskop.html` and `src/plugin/Ui.h` (today's colours).
 
@@ -59,7 +60,7 @@ The mockups consist of about 35 values per theme. The evaluation of the three fi
 | `warn` | colour | Status “warning” | `#FFD23F` | `#FFC400` | `#FFB02E` |
 | `error` | colour | Status “error”, error underline | `#FF6B8A` | `#FF4A1C` | `#FF6B5F` |
 
-Origin: All values except the marked ones are in the mockups. `warn` and `error` of Neon Cyber come from `Ui.h`. The assignment of the signal colours to audio, pitch, control is derived from their use in the mockups. Industrial has only two accent colours; the third signal colour is white, which is unproblematic because the signal type can be recognised by line style and port shape anyway.
+Origin: The values come from the mockups; where a value is missing there (section 1), it was added. `warn` and `error` of Neon Cyber come from `Ui.h`. The assignment of the signal colours to audio, pitch, control is derived from their use in the mockups. Industrial has only two accent colours; the third signal colour is white, which is unproblematic because the signal type can be recognised by line style and port shape anyway.
 
 **Contrast (measured against `bg`, WCAG formula):** text at least 16.9 : 1, `dim` 7.5 to 8.8 : 1, all signal colours at least 5.6 : 1, `onAccent` on `accent` at least 11.8 : 1. So all three themes meet the rule “text 4.5 : 1, displays and handles 3 : 1”. `line` has only 1.5 to 2.2 : 1 and is therefore exempt as pure decoration.
 
@@ -211,6 +212,6 @@ What is different or more precise in the build than in the draft, and why:
 7. **Messages with help:** The status line shows them for 12 seconds in the warning colour with the button “Help”; the menu of the theme selection lists all messages of all themes under “Notes on themes”, a click shows them again. Themes with messages carry a warning sign in the menu.
 8. **Settings file:** `~/Library/Klirrwerk/SQN/settings.xml` (keys `theme`, `themeFile`, `glow`; package 4 adds the language). The environment variable `SQN_USER_DIR` replaces the folder `Klirrwerk/SQN` (tests, screenshots).
 9. **Fonts:** The bundled fonts have no italic weights; italic text of the help pages appears upright. `sizeBody` scales all font sizes of the user interface (base size 12 = factor 1), `sizeLabel` determines the size of small labels.
-10. **Glow:** The cache (`GlowCache` in `src/plugin/ThemeDraw.h`) is finished and in use on the level meter and clip lamp; the off switch (“Off / Weak / Full”) is in the theme menu. Curves and cables (packages 7 and 8) use the same class. The values `halo` and `selection` and the style switches `nodeHead`, `wireEnds`, `signalDots` as well as the dimensions `curveWidth` and `wireWidth` are loaded and validated, but are only drawn by the canvas and the curve display (nothing to draw yet). Background pattern (`background`) and warning stripes (`decoration`) are already visible.
-11. **Header:** The theme button shows the name only from a width of 1200 points (until 24.12.2026: 1100; there was no room left there for the master slider), below that only “Theme” (the header is full at 800 points; the compact layout comes in package 9).
+10. **Glow:** The cache (`GlowCache` in `src/plugin/ThemeDraw.h`) is finished and in use on the level meter and clip lamp; the off switch (“Off / Weak / Full”) is in the theme menu. Curves and cables (packages 7 and 8) use the same class. The values `halo` and `selection` and the style switches `nodeHead`, `wireEnds`, `signalDots` as well as the dimensions `curveWidth` and `wireWidth` are loaded and validated, but are only drawn by the canvas and the curve display (nothing to draw yet). Background pattern (`background`) and warning stripes (`decoration`) are already visible. *(As of 29.12.2026: the canvas and the curve view are built and draw these values.)*
+11. **Header:** The theme button shows the name only from a width of 1200 points (until 24.12.2026: 1100; there was no room left there for the master slider), below that only “Theme” (the header is full at 800 points; the compact layout comes in package 9). *(As of 29.12.2026: in the compact layout, below 960×600, the button shows only its symbol.)*
 12. **Tests:** `sqn_theme_tests` (core: format, token fallback values, fuzz, catalog, contrast of the three shipped themes), `sqn_error_catalog_tests` (examples T001–T007), `sqn_ui_tests_de/en` (everything per theme, switching in the running window, user themes, fallback rules, glow, fonts), `sqn_no_hardcoded_colours` (source text check).

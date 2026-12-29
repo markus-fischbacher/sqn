@@ -20,17 +20,20 @@ before `execute` returns.
 
 ## Document model (`document.h`)
 
-A `Document` is a plain value: `name`, `slots` (up to 8, in order), `knobs[64]`, `macros[8]`, `morphs[4]`, `xy`, `settings[]`, `bindings`.
+A `Document` is a plain value: `name`, `meta`, `slots` (up to 8, in order), `knobs[64]`, `macros[8]`, `morphs[4]`, `xy`, `settings[]`, `bindings`, the
+macro bindings (`macroBindings`, `fxMacroBindings`, `resonanceMacro`), `blocks` (copies of the called blocks), `canvas` (node positions)
+and the dice fields `dice` and `locks`.
 No pointers, copy is cheap (about 80 short strings). `operator==` compares content only, not the id counters.
 
 * **Slot** (`SlotDoc`): stable `SlotId`, optional `name`, `role`, `formula` (as typed), `pitchSource` (a `SlotId`, 0 =
-  none), `oversample` (1/2/4/8), `adaa`. Commands address slots by id, never by index, so moving a slot never
+  none), `oversample` (0 = automatic, 1/2/4/8), `adaa`, `bypass` (slot off). Commands address slots by id, never by index, so moving a slot never
   re-targets a later command. Ids are never reused (the counter only grows, also across undo).
 * **Knobs and macros** (`ParamDoc`): `value`, `def` (reset target), `name` (at most 14 characters, UTF-8). Their id is
   their index (`k1` = 0, `m1` = 0) and never changes. Knob values are finite and within ±1e6, macros within 0..1.
 * **Settings**: `Setting` enum + one row in the table in `document.cpp` (name, min, max, default, integer). Today: unison,
-  unison detune, unison width, filter resonance, start of the oscillation (`StartPhase`, 0 same / 1 varying; go into the compiled `Patch`) and polyphony, voice mode, glide time,
-  pitch bend range, A4 (ranges and defaults as the `Synth` setters). To add one: an enumerator before `Count`, a table
+  unison detune, unison width, filter resonance and start of the oscillation (`StartPhase`, 0 same / 1 varying), which go into the compiled
+  `Patch`; polyphony, voice mode, glide time, pitch bend range, A4, filter type, master gain, limiter ceiling, patch gain, scale, scale root and
+  limiter on/off; and the 19 effect settings (ranges in `effects.cpp`). To add one: an enumerator before `Count`, a table
   row, and a mapping line in `toPatchDef()` or `applyEngineSettings()`. Commands, undo, validation and notification
   need no change. `Session::setSynth(Synth*)` keeps a synth in sync with the engine settings (once at attach, then
   after every change of settings, undo, redo, load).
@@ -56,7 +59,7 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `MoveSlot` | moves a slot to an index | `MoveSlot` back |
 | `SetFormula` | formula text; errors in the text are fine | same, old text |
 | `SetRole` | role; the slot's own options that no longer fit are cleared | `ReplaceSlots` |
-| `SetSlotOption` (`PitchSource`, `Oversample`, `Adaa`) | one slot option | same, old value |
+| `SetSlotOption` (`PitchSource`, `Oversample`, `Adaa`, `Bypass`) | one slot option | same, old value |
 | `SetSlotName` | slot label | same, old name |
 | `SetParam` | knob, macro, morph position (`ParamKind::Morph`, index 0..3) or pad position (`XyX`, `XyY`, index 0) | same, old value |
 | `SetMorph` (`index` 0..3) | a morph node as a whole (inputs, method, mix, control formula; `present = false` removes it) | `SetMorph`, old node |
@@ -64,6 +67,8 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `SetParamDefault` | reset target | same, old default |
 | `RenameParam` | knob or macro name | same, old name |
 | `ResetParam` | value := default | `SetParam` |
+| `SetParamRange` | range of a pool knob, with value and default (see "Ranges") | `SetParamRange` |
+| `RebindConstants` | re-matches the constant bindings of a slot after its formula changed (see "Constants") | `Batch` |
 | `BindConstant` / `UnbindConstant` | bind a literal to a knob / release it | each other. An explicit `id` in `BindConstant` means "restore", it skips the ordinal check (the binding may be dangling) |
 | `BindMacro` (`knob`, `macro`, `lo`, `hi`) / `UnbindMacro` (`knob`) | a pool knob reads `lo + m * (hi - lo)` from macro `m` (its own value is ignored while bound); replaces an earlier binding of the knob, `UnbindMacro` without a binding is a no-op. Needs a recompile (`ChangeBindings`); the macro value itself stays on the fast path. Errors: `SQN-C012` (knob or macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi` not finite or beyond ±1e6) | each other (`BindMacro` with the old values, or `UnbindMacro`) |
 | `BindEffectMacro` (`fx`, `macro`, `lo`, `hi`) / `UnbindEffectMacro` (`fx`) | the same for an effect control (`fx` = `sqn::Fx`, 0 = Chorus On): it reads `fxMacroValue(fx, lo, hi, m)` from macro `m` (linear `lo + m * (hi - lo)`, geometric for the two Hz controls, rounded for switches and choices); its own setting and host automation are ignored while bound. At most one per control; replaces an earlier one; unbind without a binding is a no-op. Values only (`ChangeEffects`): no recompile, the binding goes to the Synth by atomics. Errors: `SQN-C012` (fx or macro number), `SQN-C010`/`SQN-C011` (`lo`/`hi` not finite or outside the control's range). Patch file: SPEC-patchformat 3a, format 3 | each other |
@@ -71,6 +76,9 @@ No pointers, copy is cheap (about 80 short strings). `operator==` compares conte
 | `ReplaceSlots` | replaces slots and bindings as a whole (also the universal inverse of slot structure changes) | `ReplaceSlots` |
 | `SetPatch` | loads or dices a whole patch, one undo step | `SetPatch` (old document) |
 | `Batch` | a group, all or nothing, in order. At most 1024 commands, 4 levels deep | reversed inverses |
+| `SetNodePos` | position of a canvas node (see "Canvas") | `SetNodePos` |
+| `SetDiceLocks`, `SetDiceInfo` | the dice locks / the origin of the last throw | the same, old value |
+| `SetBlocks` | the block copies of the patch as a whole | `SetBlocks` |
 
 `applyCommand(doc, cmd)` is the pure function (usable for dry runs and tests); `Session::execute` adds history,
 publishing and notification.
@@ -144,7 +152,7 @@ The status is state of the session, not part of the history: undo and redo recom
 * Each executed, changed command is one undo step (`Entry`: resolved commands + inverses).
 * **Gestures**: `beginGesture()` / `endGesture()` (nestable) turn everything in between into one step. Commands still
   apply and publish at once, so a knob drag is audible. Inside a gesture, repeated `SetParam`, `SetSetting` and
-  `SetFormula` on the same target merge (the oldest inverse is kept), so a 1000-event drag stores one command.
+  `SetFormula` on the same target (and `SetNodePos` of the same node) merge (the oldest inverse is kept), so a 1000-event drag stores one command.
   Invalid and no-op commands inside a gesture record nothing; an empty gesture adds no step.
 * A new command clears the redo stack. `undo()`, `redo()` and `load()` end an open gesture first.
 * **Depth: 200 steps** (`kDefaultHistoryDepth`, per `Session`, constructor argument). Reason: a long editing session of
@@ -157,10 +165,10 @@ The status is state of the session, not part of the history: undo and redo recom
 
 ## Snapshots to the audio thread
 
-After every changed command, undo, redo and load the session compiles the document (`compilePatch(toPatchDef(doc))`,
+After every changed command, undo, redo and load that needs it the session compiles the document (`compilePatch(toPatchDef(doc))`,
 message thread) and calls `PatchExchange::publish`. The audio thread picks it up at the start of the next block
 (engine.h), nothing is allocated or locked there. `SetPatch`, `load()` and their undo and redo publish as a **whole patch**: held
-notes restart with it (core README, "Patch swap"); settings and values then go to the Synth before the publish. A compile happens per change, except knob and macro values with a Synth attached (see Parameter pool).
+notes restart with it (core README, "Patch swap"); settings and values then go to the Synth before the publish. A compile happens per change, except changes of values only (knobs and macros with a Synth attached, see Parameter pool; positions, effect settings) and changes with no effect on the sound (canvas, dice).
 
 ## Cost rule in the status
 
@@ -182,8 +190,9 @@ history step (after saving or renaming). The rules on top are in `preset_session
 ## Listeners
 
 `Session::addListener(Listener*)`. After the document, snapshot and status are up to date, each listener gets
-`ChangeInfo { revision, cause (Command/Undo/Redo/Load), mask }`; the mask (`ChangeName`, `ChangeSlots`, `ChangeKnobs`,
-`ChangeMacros`, `ChangeSettings`, `ChangeBindings`, `ChangeStatus`) says what to re-read. Listeners run on the message
+`ChangeInfo { revision, cause (Command/Undo/Redo/Load/Host), mask }`; the mask (`ChangeName`, `ChangeSlots`, `ChangeKnobs`,
+`ChangeMacros`, `ChangeSettings`, `ChangeBindings`, `ChangeStatus`, `ChangeMorphs`, `ChangeNodes`, `ChangeEffects`, `ChangeLayout`,
+`ChangeDice`) says what to re-read. Listeners run on the message
 thread. Calling `execute`/`undo`/`redo`/`load` from inside a notification returns `SQN-C018` and does nothing; queue it
 (`beginGesture`/`endGesture` are ignored there).
 
@@ -231,15 +240,18 @@ constants it would lose (SQN-C024); the plugin shows it for automated knobs.
 | C025 | a morph node or the pad reads a slot or node that does not exist |
 | C026 | a morph node reads itself or a node with a higher number (or the pad) |
 | C027 | a slot cannot be removed: a morph node or the pad reads it |
+| C028 | not enough free knobs for a block |
+| C029 | the patch holds a different version of the block |
+| C030 | too many blocks in the patch |
 
 ## Canvas (package 8, `core/include/sqn/graph.h`)
 
 The patch canvas keeps no state of its own: `buildGraph(doc)` derives nodes and cables from the document on every call, and every change of
 a cable or a node is a command with undo. **Nodes:** the slots (by `SlotId`), the morph nodes that exist, the XY pad, the eight macros, the
-output. **Cables** are what the patch reads: a formula reads `sN`, `mN`, `morphN`, `xy`, `xy_x`/`xy_y` (editable "Read" cable); an Osc slot's
+output, and an effect node for each effect that a macro drives. **Cables** are what the patch reads: a formula reads `sN`, `mN`, `morphN`, `xy`, `xy_x`/`xy_y` (editable "Read" cable); an Osc slot's
 `pitchSource`; a morph node's inputs A and B; the four corners of the pad; a Shaper's `x` (`ShaperInput`: from `xSourceSlot`, the
 nearest Osc or Shaper below, also for a bypassed Shaper; not drawn twice if the formula reads that slot as `sN`; cannot be cut or spliced); derived cables (not editable on the canvas): a macro that drives a
-knob a formula reads, what a morph control formula reads, and the output (the last Osc/Shaper slot as sound, Amp/Filter/Gate/Note-Index as
+knob a formula reads, the filter resonance or an effect control, what a morph control formula reads, and the output (the last Osc/Shaper slot as sound, Amp/Filter/Gate/Note-Index as
 voice controls). A read to the right of the reader is a formula error and not drawn: there are no backward cables.
 
 **Signal types** by the role of the source: Osc and Shaper audio, Pitch pitch, Amp/Filter/Gate/Note-Index and macros control; a morph node has
@@ -276,12 +288,12 @@ The canvas commits a drag as one command on mouse up (one undo step); a gesture 
 `Session::save()` returns the document as `.sqnpatch` JSON, `Session::loadFromBytes(bytes, &warnings)` parses it strictly
 (`parsePatch`, errors `SQN-F`/`SQN-C`, unknown fields are warnings `SQN-F015`) and then calls `load()`, so formulas are compiled
 and published synchronously. Format: `docs/SPEC-patchformat-v1.0.md`. How the plugin uses it (`src/plugin/PluginProcessor.cpp`): `getStateInformation`
-writes `save()` into the host block as is; `setStateInformation` calls `loadFromBytes()` on the message thread (empty block = keep
-the default patch); a failed load keeps the current patch and shows the error with its help page. The file dialog does the same
+writes `saveState()` into the host block (`save()` plus the note that the guard is on); `setStateInformation` calls `loadState()` on the
+message thread (empty block = keep the default patch); a failed load keeps the current patch and shows the error with its help page. The file dialog does the same
 with file bytes. Presets: `presets/reference/*.sqnpatch` are exactly `serializePatch(fromPatchDef(...))` of the reference patches
 (a test keeps them in sync); `core/tests/patch-archive/vN/` holds files that must load forever.
 
-## Planned (package 6)
+## Notes, and the dice (package 6)
 
 * Names are not Unicode-normalised (accepted): control characters and invalid UTF-8 are rejected, nothing more.
 

@@ -2,7 +2,11 @@
 
 2026-12-20 · Markus Fischbacher
 
-**Version:** 1.1.1 (20.12.2026, freigegeben von Maxx am 20.12.2026). Die Sprachversion im Patch bleibt 1.
+**Version:** 1.1.2 (21.12.2026), ergänzt um die späteren datierten Einträge unten (1.1.1 freigegeben von Maxx am 20.12.2026). Diese Spezifikation beschreibt die Sprachversion 1.
+
+### Redaktionelle Korrektur (29.12.2026)
+
+Angaben an den Stand des Codes angeglichen (Versionsangabe, Verweise auf Abschnitte, erledigte Arbeitspakete, „Slot löschen“). Keine Regel geändert.
 
 ### Gewichte der Kostenregel (28.12.2026)
 
@@ -20,7 +24,7 @@ Slot aus (Bypass), Wunsch von Maxx am 21.12.2026. Die Grammatik, alle Eingänge 
 
 Modrad und Sustain-Pedal (Phase 2, Paket 15), entschieden von Maxx am 20.12.2026. Die Grammatik und alle bisherigen Eingänge ändern sich nicht: **kein bestehender Patch ändert sich, kein Hash ändert sich**. Ein Patch, der den neuen Namen nicht benutzt, klingt bitgleich wie vorher (ohne Pedal und ohne Rad im Spiel gibt es keinen neuen Rechenschritt, der eine Zahl ändert).
 
-- Neuer Eingang `modwheel` (Modulationsrad, MIDI CC 1, 0 bis 1, geglättet). **Der Name ist nicht `mod`**, weil `mod(x, y)` schon eine Funktion ist und Namen von Eingängen und Funktionen einen gemeinsamen Namensraum haben (siehe Offene Fragen, Punkt 1).
+- Neuer Eingang `modwheel` (Modulationsrad, MIDI CC 1, 0 bis 1, geglättet). **Der Name ist nicht `mod`**, weil `mod(x, y)` schon eine Funktion ist und Namen von Eingängen und Funktionen einen gemeinsamen Namensraum haben (siehe „Entscheidungen (Maxx, 20.12.2026): Modrad und Sustain, 1.1.1“, Punkt 1).
 - Neuer Abschnitt „Modrad und Sustain-Pedal (1.1.1)“ mit allen Regeln: Zustand „gehalten durch Pedal“ je Stimme, Verhalten in Poly, Mono und Legato, Stimmenklau, Unison, CC 120, 121 und 123, Block-Unabhängigkeit.
 - Der Eingang `gate` bleibt 1, solange das Pedal eine losgelassene Taste hält. Kein bestehender Patch braucht deshalb eine Änderung, damit das Pedal funktioniert.
 - Keine neuen Fehler-IDs, kein neuer Host-Parameter (die Parameterliste bleibt eingefroren), Patchformat unverändert.
@@ -116,9 +120,9 @@ Klarstellungen zur Funktionsbibliothek, entschieden von Markus Fischbacher. Kein
 Diese Spezifikation legt die Sprachversion 1 der SQN-Formelsprache fest: Zeichen, Grammatik, Eingänge, Funktionen, Einheiten je Rolle und die Rechenregeln aus dem Mathe-Review. Sie ist das Phase-0-Ergebnis, auf dem Parser, Prüfer und Bytecode aufbauen, und seit dem 19.12.2026 freigegeben.
 
 - **Quellen:** PLAN.md (Abschnitte Formelsprache, Engine und Rollen-Slots, Mathematik-Review, Host-Review, Redakteurs-Review) und CLAUDE.md, Stand 19.12.2026.
-- **Stand der Entscheidungen:** Alle Vorschläge des Entwurfs (früher als Annahme gekennzeichnet) sind am 19.12.2026 bestätigt und gelten als Regeln. Abschnitt 5 listet sie. Alle Entscheidungen sind getroffen.
+- **Stand der Entscheidungen:** Alle Vorschläge des Entwurfs (früher als Annahme gekennzeichnet) sind am 19.12.2026 bestätigt und gelten als Regeln. Der Abschnitt „Entscheidungen“ listet sie. Alle Entscheidungen sind getroffen.
 - **Warum jetzt:** Jede spätere Änderung an der Sprache bricht gespeicherte Patches und braucht eine Migration. Deshalb wird alles, was Patches betrifft, vor dem ersten Code festgelegt.
-- **Sprache der Endfassung:** Die deutsche Fassung ist gültig (entschieden am 19.12.2026). Eine englische Übersetzung entsteht erst bei Bedarf, spätestens vor dem ersten öffentlichen Release.
+- **Sprache der Endfassung:** Die deutsche Fassung ist gültig (entschieden am 19.12.2026). Eine englische Übersetzung entsteht erst bei Bedarf, spätestens vor dem ersten öffentlichen Release; sie liegt in `en/SPEC-formula-language-v1.0.md`.
 
 ## Begriffstabelle
 
@@ -240,7 +244,7 @@ Vergleiche sind nötig, weil der Plan stückweise Formeln (Achterbahn) und Schwe
 
 ### Funktionsbibliothek (Kern)
 
-Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regeln in Abschnitt 4). Name, Rollen, Einheit, Bereich, Beispiel und Satz auf Deutsch und Englisch stehen in den Metadaten, aus denen Referenz, Tooltips und MCP erzeugt werden.
+Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regeln im Abschnitt „Rechenregeln und die 15 Stolpersteine“). Name, Rollen, Einheit, Bereich, Beispiel und Satz auf Deutsch und Englisch stehen in den Metadaten, aus denen Referenz, Tooltips und MCP erzeugt werden.
 
 | Gruppe | Funktionen |
 |---|---|
@@ -269,7 +273,7 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 | `smoothstep(a, b, x)` | Bei `a == b` eine harte Stufe bei `a`, bei `b < a` die fallende Kurve (Divisionsregel) | Nie ein Fehler oder NaN, und beide Richtungen sind brauchbar |
 | `mtof`, `ftom` | A4 ist eine Einstellung des Plugins (Name „Stimmton A4“), Standard 440 Hz, keine Eingabe der Formel | Ein Stimmton gilt für das ganze Instrument, nicht für eine einzelne Formel |
 
-`tri`, `saw` und `sqr` sind einfache (naive) Kurven und nicht bandbegrenzt. Bandbegrenzte Wellen kommen als eingebaute Funktionen mit Sprachversion 2 (`SPEC-formelsprache-v2.0.md`, 23.12.2026).
+`tri`, `saw` und `sqr` sind einfache (naive) Kurven und nicht bandbegrenzt. Bandbegrenzte Wellen gibt es als eingebaute Funktionen seit Sprachversion 2 (`SPEC-formelsprache-v2.0.md`, 23.12.2026).
 
 ### Verkettung und Raten
 
@@ -287,7 +291,7 @@ Jede Funktion ist total: Sie liefert für jede Eingabe eine endliche Zahl (Regel
 Pro Slot gelten diese Grenzen (entschieden am 19.12.2026):
 
 - Höchstens 256 Knoten im Syntaxbaum, Verschachtelungstiefe 32, 32 Zwischenwerte und 4096 Zeichen.
-- Höchstens 16 Operatoren mit Zustand pro Slot (Fehler `SQN-P026`), weil jeder Speicher pro Stimme belegt. Gemessen am Produktcode (32 Stimmen, 16 Operatoren in jedem Slot, 25-Prozent-Budget): 1,2-faches Budget bei einem realistischen Slot-Mix, 1,5-faches bei 8 Osc-Slots und 3,0- bis 3,1-faches bei 1 Osc plus 7 Shapern. Die Grenze von 16 schützt also das Rechenbudget nicht. Die Kostenregel muss Operatoren mit Zustand mitzählen (Aufgabe von Paket 3).
+- Höchstens 16 Operatoren mit Zustand pro Slot (Fehler `SQN-P026`), weil jeder Speicher pro Stimme belegt. Gemessen am Produktcode (32 Stimmen, 16 Operatoren in jedem Slot, 25-Prozent-Budget): 1,2-faches Budget bei einem realistischen Slot-Mix, 1,5-faches bei 8 Osc-Slots und 3,0- bis 3,1-faches bei 1 Osc plus 7 Shapern. Die Grenze von 16 schützt also das Rechenbudget nicht. Die Kostenregel zählt Operatoren mit Zustand deshalb mit.
 - Ein Aufruf mit falscher Argumentzahl oder unbekanntem Namen ist ein Parserfehler mit Vorschlag des nächsten passenden Namens.
 
 **Warum diese Grenzen:** Sie begrenzen die Übersetzungszeit von Parser und Compiler, nicht die Rechenlast. Die Messung am schlimmsten Fall hat gezeigt, dass die Tiefe keine Rechenzeit kostet und eine Formel mit 256 Knoten höchstens etwa 8 Zwischenwerte braucht. Die Rechenlast steuert die Kostenregel im nächsten Abschnitt.
@@ -391,7 +395,7 @@ Für jede Formel sieht eine Stimme, die das Pedal hält, **genau so aus wie eine
 - **Gleicher Zeitpunkt:** Mehrere Ereignisse im selben Sample laufen **in der Reihenfolge, in der der Host sie liefert**. Eine Note-Off vor einem Pedal-Down im selben Sample lässt die Stimme los, umgekehrt hält das Pedal sie. Der Kern sortiert nicht um, sonst wäre das Ergebnis vom Host abhängig.
 - **Deterministisch offline:** `modwheel` (Glättung je Sample) und der Pedalzustand sind reine Funktionen von Ereignisliste und Samplerate. Derselbe Verlauf liefert bitgleiche Ausgabe bei Blockgröße 1, 128 oder 2048 und beim Bounce. Der Test mit zufälligen Blöcken umfasst CC 1, 64, 120, 121 und 123.
 - **Beginn eines Bounce:** Das Plugin beginnt mit Rad 0 und Pedal oben (siehe oben). Steht das Rad oder Pedal im Projekt schon vor der Startposition, ist es Sache des Hosts, den Zustand vor dem Start zu senden („Chase“). Das Plugin errät ihn nicht.
-- **Standalone-App:** Ereignisse von einem MIDI-Gerät gelten wie im Plugin. Weil nicht jeder Nutzer ein Rad oder Pedal hat, siehe Offene Fragen, Punkt 5.
+- **Standalone-App:** Ereignisse von einem MIDI-Gerät gelten wie im Plugin. Weil nicht jeder Nutzer ein Rad oder Pedal hat, siehe „Entscheidungen (Maxx, 20.12.2026): Modrad und Sustain, 1.1.1“, Punkt 5.
 - **Nach MIDI-Kanal:** CC 1 und 64 gelten für alle Kanäle gleich (Omni). Eingehende MIDI-Daten werden vom Kern **geprüft und begrenzt** (Werte 0 bis 127, andere Controller ignoriert, wie bisher): Der Fuzz-Test `checkEvents` wird um diese Controller erweitert.
 
 ### Filter, Unison und Ausgangsstufe (1.0.5)
@@ -560,7 +564,7 @@ Deshalb schätzt der Prüfer die Kosten eines Patches aus seinen Befehlen, bevor
 
 **Sicherheitsfaktor und Eichung:** Die Schätzung soll nicht unter der Messung liegen, sonst gäbe es doch Aussetzer. Eingestellt ist sie an 22 Fällen der echten Engine (die zehn Fälle von `sqn_bench --worst-case`, drei Fälle mit 16 Zustandsoperatoren pro Slot, die drei Referenz-Patches mit Varianten und fünf typische Patches). Verglichen wird mit dem niedrigsten von fünf Messwerten (der Mittelwert von neun Läufen je Messwert; der Rechner ist nie ganz leer, Störungen machen die Messung nur langsamer). Ergebnis: Die Schätzung liegt in allen 22 Fällen über der Messung, am knappsten beim 1,21-Fachen, bei den schlimmsten Fällen bis zum 1,6-Fachen. Die Zahlen und die Messung stehen in `core/README.md`; `sqn_bench --cost` wiederholt sie. **Nachtrag 28.12.2026:** Die Messung an weiteren Patches zeigt, dass solche, die fast nur `pow` oder `tan` rechnen, die Schätzung erreichen oder bis 5 % darüber liegen; sie brauchen an ihrer Grenze etwa das ganze Budget von 25 %. Die Funktionen mit neuen Gewichten sind mindestens doppelt so hoch bepreist wie gemessen (`messwerte-phase5.md`, 1a). Ein Test (`sqn_cost_tests`) hält die Modellzahlen fest, damit eine Änderung eines Gewichts eine bewusste Entscheidung ist.
 
-**Stimmenzahl:** Höchste Stimmenzahl des Patches = Budget geteilt durch die Kosten einer Stimme, abgerundet, mindestens 1 und höchstens 32. Gespielt werden höchstens so viele Stimmen wie der kleinere Wert aus der Einstellung „Stimmen“ und dieser Grenze. Die Einstellung selbst bleibt unverändert; wird der Patch billiger oder die Einstellung kleiner, gilt sie wieder. Wechselt ein Patch zu einem mit kleinerer Grenze, geben die ältesten Stimmen mit dem 2-ms-Ausblenden nach (wie bei jeder Stimmenzahl-Senkung). Die Anpassung braucht keinen Speicher und keine Sperre.
+**Stimmenzahl:** Höchste Stimmenzahl des Patches = Budget geteilt durch die Kosten einer Stimme, abgerundet, mindestens 1 und höchstens 32. Eingeschaltete Effekte ziehen ihren Anteil vorher vom Budget ab (`SPEC-effekte-v1.0.md`, Abschnitt „8. Rechenbudget“). Gespielt werden höchstens so viele Stimmen wie der kleinere Wert aus der Einstellung „Stimmen“ und dieser Grenze. Die Einstellung selbst bleibt unverändert; wird der Patch billiger oder die Einstellung kleiner, gilt sie wieder. Wechselt ein Patch zu einem mit kleinerer Grenze, geben die ältesten Stimmen mit dem 2-ms-Ausblenden nach (wie bei jeder Stimmenzahl-Senkung). Die Anpassung braucht keinen Speicher und keine Sperre.
 
 **Meldung:** Ist die Grenze kleiner als die Einstellung, zeigt SQN den Patch **gelb** mit der Meldung `SQN-P034` („Dein Patch ist rechenintensiv: SQN spielt höchstens N Stimmen gleichzeitig“). Die Meldung ist eine Warnung, kein Fehler: Der Patch klingt, wie er ist, es spielen nur weniger Stimmen gleichzeitig. Mit ihr meldet die Sitzung (`Session::status().cost`) die Kosten pro Stimme, die Grenze und ob sie wirkt.
 
@@ -605,7 +609,7 @@ Der Knoten bildet `out = gA · A + gB · B` mit den Gewichten `gA`, `gB` aus der
 
 **Warum zwei Arten (in einfachen Worten):** Zwei **unabhängige** Klänge (Herzschlag und Sirene) addieren sich nicht in der Lautstärke, sondern in der Leistung, also im Quadrat. Eine gerade Überblendung (`1 − p` und `p`) fiele deshalb in der Mitte um etwa 3 dB ab. Mit Kosinus und Sinus bleibt die Summe der Quadrate immer 1, die Lautstärke gleich. Zwei **fast gleiche** Klänge (derselbe Sinus mit anderer Breite) liegen nach dem Phasenabgleich übereinander und addieren sich in der Lautstärke: dort würde Equal-Power die Mitte um bis zu 3 dB anheben, die gerade Überblendung bleibt gleich laut. `mix` lässt sich im Knoten umstellen (Plan: „Der Nutzer kann umschalten“). `sin` und `cos` kommen aus der eigenen Mathe-Bibliothek (bitgleich auf Mac und Windows).
 
-**Gleiche Form:** Zwei Slots haben die gleiche Form, wenn sie dieselbe Rolle haben und ihre Syntaxbäume sich **nur in Zahlen unterscheiden, die einen Regler haben** (Abschnitt „Konstanten und Regler“). Zahlen ohne Regler (0, 1, 2, Exponenten, festgepinnte Zahlen) müssen gleich sein. Der Plan spricht von „gleichem Bausteintyp“; Bausteine gibt es erst mit dem Science-Pack (Phase 3), deshalb gilt bis dahin diese prüfbare Definition.
+**Gleiche Form:** Zwei Slots haben die gleiche Form, wenn sie dieselbe Rolle haben und ihre Syntaxbäume sich **nur in Zahlen unterscheiden, die einen Regler haben** (Abschnitt „Konstanten und Regler“). Zahlen ohne Regler (alle getippten Zahlen, die an keinem Regler hängen, auch 0, 1, 2 und Exponenten) müssen gleich sein. Der Plan spricht von „gleichem Bausteintyp“; auch seit es Bausteine gibt (Science-Pack, Phase 3), gilt diese prüfbare Definition.
 
 **Phasenabgleich (nur Osc-Slots, deren Phase `ph` der Knoten liest):** Ein Slot, der nicht gebraucht wird, schläft (Abschnitt „Enden“). Wacht ein Osc-Slot auf, übernimmt er die **Phase des anderen Eingangs** (beim XY-Pad: des Eingangs mit dem größten Gewicht, der gerade rechnet). Danach laufen beide mit ihrer eigenen Tonhöhenquelle weiter. **Warum:** Zwei Sinus gleicher Tonhöhe, die gegeneinander verschoben starten, löschen sich bei einer Verschiebung um eine halbe Umdrehung in der Mitte der Überblendung aus. Weil die Phase in Umdrehungen (0 bis 1) gespeichert ist, ist der Abgleich eine einfache Kopie der Zahl. Gibt es keinen laufenden anderen Osc-Eingang (zum Beispiel ist der andere ein Shaper), startet die Phase wie bei einem Notenstart.
 
@@ -648,7 +652,7 @@ Jeder Knoten hat eine **Lage**: die größte Slot-Nummer unter seinen Eingängen
 
 - **Die Stimmenzahl hängt nie von der Position ab.** Der Prüfer rechnet den **schlimmsten Fall**: Beim Crossfade zählen beide Eingänge voll, beim XY-Pad alle vier, auch wenn sie an einem Ende schlafen. **Warum:** Hinge die Stimmenzahl von der Position ab, würde ein Regler in die Mitte gezogen mehr Rechenzeit brauchen als das Budget erlaubt, genau die Aussetzer, die die Kostenregel verhindern soll. Die Ersparnis an den Enden ist echte Entlastung des Prozessors, aber kein Grund für mehr Stimmen.
 - **Parameter-Morph:** Es zählt Slot A einmal, B nur, wenn ihn etwas anderes liest, A ein zweites Mal, wenn ihn etwas anderes liest (siehe oben).
-- **Knoten selbst:** ein fester Zuschlag je Knoten und Stimme (Mischen, Glättung, Phasenabgleich), im Kern in der Gewichte-Tabelle (`core/src/cost.cpp`) und **gemessen**, nicht geschätzt. Die Zahl legt Paket 2 aus der Messung fest; Sicherheitsfaktor 1,15 und Eichung gelten unverändert. Eine Steuerformel kostet wie ein Control-Rate-Slot.
+- **Knoten selbst:** ein fester Zuschlag je Knoten und Stimme (Mischen, Glättung, Phasenabgleich), im Kern in der Gewichte-Tabelle (`core/src/cost.cpp`) und **gemessen**, nicht geschätzt. Sicherheitsfaktor 1,15 und Eichung gelten unverändert. Eine Steuerformel kostet wie ein Control-Rate-Slot.
 - **Warnung:** Senkt ein Morph die Stimmengrenze unter die Einstellung, gilt wie bisher die gelbe Meldung `SQN-P034`; ein Patch wird abgelehnt (`SQN-P033`), wenn eine Stimme im schlimmsten Fall das ganze Budget überschreitet.
 
 #### NaN, Unendlich und Fehler
@@ -656,9 +660,9 @@ Jeder Knoten hat eine **Lage**: die größte Slot-Nummer unter seinen Eingängen
 - Jeder Eingang des Knotens wird vor dem Mischen auf **±1e30 begrenzt, NaN wird 0** (wie die Summe in der Ausgangsstufe). **Warum:** Ein Slot kann bis zur Float-Grenze liefern; zwei solche Werte addiert wären Unendlich, und Unendlich mal Gewicht 0 ergibt NaN.
 - Eine Steuerformel mit NaN setzt die Position auf den letzten gültigen Wert (am Notenstart 0); Unendlich wird auf 0 bis 1 geklemmt. Die Gewichte sind immer endlich und höchstens 1.
 - Hat ein Eingang-Slot einen Formelfehler, liefert er wie bisher die letzte funktionierende Fassung oder 0, der Knoten rechnet weiter. Hat ein Knoten selbst einen Fehler (`SQN-P036` bis `SQN-P038`), liefert er 0 und der Patch läuft sonst weiter, wie bei jedem Formelfehler.
-- Ändert sich ein Patch im Betrieb, gilt die Regel „Patch-Tausch“ (Abschnitt „Block-Unabhängigkeit“): laufende Stimmen behalten den alten Knoten, neue Noten den neuen.
+- Ändert sich ein Patch im Betrieb, gilt die Regel „Patch-Tausch“ (Abschnitt „Block-Unabhängigkeit“): laufende Stimmen behalten den alten Knoten, neue Noten den neuen. Für den Wechsel eines ganzen Patches gilt die Ausnahme aus „Modrad und Sustain-Pedal (1.1.1)“, Regel 14.
 
-#### Neue Fehler-IDs (entschieden; Texte und Hilfeseiten kommen mit dem Katalog in Paket 2)
+#### Neue Fehler-IDs (entschieden; Texte und Hilfeseiten stehen im Katalog)
 
 | ID | Bedeutung |
 |---|---|
@@ -667,7 +671,7 @@ Jeder Knoten hat eine **Lage**: die größte Slot-Nummer unter seinen Eingängen
 | `SQN-P038` | Parameter-Morph: die Slots haben nicht die gleiche Form |
 | `SQN-P039` | Steuerformel des Knotens ungültig (Fehler im Text; Position bleibt wie zuletzt) |
 
-Dokumentregeln (Eingang zeigt auf einen Slot, den es nicht gibt; Slot löschen, den ein Knoten liest) bekommen die nächsten freien `SQN-C`-Nummern. Ein Slot, den ein Knoten liest, lässt sich nicht löschen, bis der Knoten ihn nicht mehr braucht; die Oberfläche bietet an, den Knoten mitzulöschen. **Warum:** Wie bei Bindungen soll keine Automation und kein Morph still verloren gehen.
+Dokumentregeln (Eingang zeigt auf einen Slot, den es nicht gibt; Slot löschen, den ein Knoten liest) haben eigene `SQN-C`-Nummern (`SQN-C025` bis `SQN-C027`). Ein Slot, den ein Knoten liest, lässt sich nicht löschen, bis der Knoten ihn nicht mehr braucht. Im Canvas gilt seit dem 25.12.2026 „Slot löschen“ aus `SPEC-oberflaeche-v1.0.md`: Kann der Eingang des Knotens auf eine andere Quelle wechseln, wird der Slot gelöscht; sonst wird nichts gelöscht, und die Meldung nennt den Knoten. **Warum:** Wie bei Bindungen soll keine Automation und kein Morph still verloren gehen.
 
 #### Entscheidungen (Maxx, 20.12.2026)
 

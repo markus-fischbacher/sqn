@@ -1,10 +1,10 @@
 # Specification of the patch file format v1.0 (`.sqnpatch`)
 
-English translation of `docs/SPEC-patchformat-v1.0.md` as of commit 9a1dd54. The German version is authoritative.
+English translation of `docs/SPEC-patchformat-v1.0.md` as of commit 9a1dd54, with the editorial corrections of 29.12.2026. The German version is authoritative.
 
 **Status:** Phase 1 part: draft, decided by the main thread following Maxx's instruction (20.12.2026). Part 1.1.0 (morph, XY): approved by Maxx on 20.12.2026.
-**Document version:** 1.4.1 (24.12.2026, setting `start_phase`, format 5, decided by Maxx after listening); 1.4.0 (24.12.2026, macro binding to the filter resonance, format 5, decided by Maxx after listening); 1.3.0 (23.12.2026, block copies in the patch, format 4, following the approved `SPEC-bausteine-v0.1.md`, sections 7 and 8); 1.2.2 (21.12.2026, macro binding to effect knobs, format 3, decided by Maxx); 1.2.1 (21.12.2026, section 3b node positions in the canvas, proposal, review by Maxx pending); 1.2.0 (21.12.2026, effects, format 3, draft, review by Maxx pending); 1.1.0 (20.12.2026, for Phase 2, approved by Maxx on 20.12.2026). This is the version of this specification; the number `formatVersion` in the file is a different counter and is in section 5.
-**Format version:** 1 (so far), **2** (only patches with morph nodes, XY or macro binding, section 3a) **3** (only patches with effects or with a macro binding to an effect knob, sections 3a and 5) **4** (only patches whose formulas call a block, section 3c) and **5** (only patches in which a macro controls the filter resonance, section 3). **Language version:** 1 (see `SPEC-formelsprache-v1.0.md`, section “Morph nodes and XY pad (1.1.0)”).
+**Document version:** 1.4.2 (29.12.2026, editorial correction only: statements brought in line with the code, no rule changed); 1.4.1 (24.12.2026, setting `start_phase`, format 5, decided by Maxx after listening); 1.4.0 (24.12.2026, macro binding to the filter resonance, format 5, decided by Maxx after listening); 1.3.0 (23.12.2026, block copies in the patch, format 4, following the approved `SPEC-bausteine-v0.1.md`, sections 7 and 8); 1.2.2 (21.12.2026, macro binding to effect knobs, format 3, decided by Maxx); 1.2.1 (21.12.2026, section 3b node positions in the canvas, approved by Maxx on 21.12.2026); 1.2.0 (21.12.2026, effects, format 3, draft, review by Maxx pending); 1.1.0 (20.12.2026, for Phase 2, approved by Maxx on 20.12.2026). This is the version of this specification; the number `formatVersion` in the file is a different counter and is in section 5.
+**Format version:** 1 (so far), **2** (only patches with morph nodes, XY or macro binding, section 3a) **3** (only patches with effects or with a macro binding to an effect knob, sections 3a and 5) **4** (only patches whose formulas call a block, section 3c) and **5** (only patches in which a macro controls the filter resonance or the start of the oscillation varies, sections 3 and 5). **Language version:** 1, or 2 only if a formula uses the new names (section 5, `SPEC-formelsprache-v2.0.md`).
 Code: `core/include/sqn/patch_file.h`, `json.h`. Tests: `core/tests/patch_test.cpp`. Error catalog: `SQN-F001` to `SQN-F016` (blocks: `SQN-B`, `SQN-P042` to `P044`, `SQN-C028` to `C030`).
 
 ## 1. What the format is for
@@ -33,18 +33,18 @@ Top level (fixed order when writing, any order when reading):
 | `languageVersion` | integer from 1 | yes | By which formula language the formulas are read. |
 | `name` | text, up to 64 characters | no (empty) | Patch name. |
 | `meta` | object | no | Free text, is never executed: `author` (64), `description` (1024, may have line breaks), `licence` (64), `tags` (list, at most 16 texts of 32 characters each). Only what is not empty is written. |
-| `settings` | object | no | Numbers by name: `unison`, `unison_detune_cents`, `unison_width`, `filter_resonance`, `polyphony`, `voice_mode`, `glide_time`, `pitch_bend_range`, `tuning_a4`, `filter_type`, `master_gain_db`, `limiter_ceiling_db`, `patch_gain_db` (level matching of the preset, −24 to +24 dB, default 0, not automatable), `scale`, `scale_root`, `start_phase` (oscillation start: 0 = same, 1 = varying, default 0, only 0 or 1, not automatable, SPEC formula language; **only written if it is 1**, from format 5), the 19 effect settings (`chorus_on`, `chorus_mix`, `chorus_rate_hz`, `chorus_depth`, `delay_on`, `delay_mix`, `delay_sync`, `delay_time_ms`, `delay_note`, `delay_feedback`, `delay_pingpong`, `delay_lowcut_hz`, `delay_highcut_hz`, `reverb_on`, `reverb_mix`, `reverb_decay_s`, `reverb_damping`, `reverb_predelay_ms`, `reverb_quality`; ranges and default values in `SPEC-effekte-v1.0.md`, section 3; **only written if they differ from the default**, from format 3) (Note-Index, see SPEC formula language 1.0.7), `limiter` (output limiter, 1 = on, 0 = off, default 1, only 0 or 1, not automatable, see SPEC formula language 1.0.8; on saving it is **only written if it is off**, so that files with the limiter on stay unchanged), later more. If one is missing, its default value applies. Ranges as in the commands; integer settings must be integers. |
+| `settings` | object | no | Numbers by name: `unison`, `unison_detune_cents`, `unison_width`, `filter_resonance`, `polyphony`, `voice_mode`, `glide_time`, `pitch_bend_range`, `tuning_a4`, `filter_type`, `master_gain_db`, `limiter_ceiling_db`, `patch_gain_db` (level matching of the preset, −24 to +24 dB, default 0, not automatable), `scale`, `scale_root` (Note-Index, see SPEC formula language 1.0.7), `start_phase` (oscillation start: 0 = same, 1 = varying, default 0, only 0 or 1, not automatable, SPEC formula language; **only written if it is 1**, from format 5), the 19 effect settings (`chorus_on`, `chorus_mix`, `chorus_rate_hz`, `chorus_depth`, `delay_on`, `delay_mix`, `delay_sync`, `delay_time_ms`, `delay_note`, `delay_feedback`, `delay_pingpong`, `delay_lowcut_hz`, `delay_highcut_hz`, `reverb_on`, `reverb_mix`, `reverb_decay_s`, `reverb_damping`, `reverb_predelay_ms`, `reverb_quality`; ranges and default values in `SPEC-effekte-v1.0.md`, section 3; **only written if they differ from the default**, from format 3), `limiter` (output limiter, 1 = on, 0 = off, default 1, only 0 or 1, not automatable, see SPEC formula language 1.0.8; on saving it is **only written if it is off**, so that files with the limiter on stay unchanged), later more. If one is missing, its default value applies. Ranges as in the commands; integer settings must be integers. |
 | `slots` | list, at most 8 | yes | One object per slot, in order from left (s1) to right. |
+| `blocks` | object | no | Copies of the blocks used, see section 3c (from format 4). |
 | `knobs` | object | no | Only knobs that are not “0, default 0, without name”. Keys `k1` to `k64`. |
 | `macros` | object | no | Like `knobs`, keys `m1` to `m8`, values 0 to 1. |
-| `bindings` | list | no | Constants that are bound to knobs. |
-| `macroBindings` | list | no | Knobs (from format 2), effect knobs (from format 3) and the filter resonance (from format 5) that a macro controls, see below at “Macro binding”. |
 | `morphs` | object | no | Morph nodes `morph1` to `morph4`, see section 3a (from format 2). |
 | `xy` | object | no | XY pad: position and corners A to D, see section 3a (from format 2). |
+| `macroBindings` | list | no | Knobs (from format 2), effect knobs (from format 3) and the filter resonance (from format 5) that a macro controls, see below at “Macro binding”. |
 | `layout` | object | no | Positions of the nodes in the canvas, see section 3b (every format). |
-| `blocks` | object | no | Copies of the blocks used, see section 3c (from format 4). |
+| `bindings` | list | no | Constants that are bound to knobs. |
 
-**Slot:** `id` (stable number 1 to 1,000,000,000, stays when moving, **required**, because bindings and pitch sources point to it), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **required**), `formula` (text, **required**, also allowed with errors: they are reported at compile time, not on loading), `name` (only if not empty), `pitchSource` (slot `id`, Osc only, missing = 0), `oversample` (0 = automatic, 1, 2, 4, 8; missing = 0), `adaa` (`false`; missing = `true`), `bypass` (`true` = slot off; missing = `false`; the writer only writes it if the slot is off; optional field **without a format version jump**, older files load with all slots on, a wrong type is `SQN-F`; meaning: SPEC-formelsprache “Slot off (bypass)”; **Decided (Maxx, 21.12.2026)**: field and name `bypass`).
+**Slot:** `id` (stable number 1 to 1,000,000,000, stays when moving, **required**, because bindings and pitch sources point to it), `role` (`osc`, `pitch`, `amp`, `filter`, `shaper`, `gate`, `note_index`; **required**), `formula` (text, **required**, also allowed with errors: they are reported at compile time, not on loading), `name` (only if not empty), `pitchSource` (slot `id`, Osc only, missing = 0), `oversample` (0 = automatic, 1, 2, 4, 8; missing = 0), `adaa` (`false`; missing = `true`), `bypass` (`true` = slot off; missing = `false`; the writer only writes it if the slot is off; optional field **without a format version jump**, older files load with all slots on, a wrong type is `SQN-F013`; meaning: SPEC-formelsprache “Slot off (bypass)”; **Decided (Maxx, 21.12.2026)**: field and name `bypass`).
 
 **Knob/macro:** `{"value": x, "default": y, "min": a, "max": b, "name": "…"}`. The writer always writes `value` and `default`, `min` and `max` only for knobs with a range other than 0 to 1 (macros always have 0 to 1 and no `min`/`max`), `name` only if not empty. On reading, a missing one of `value`/`default` takes the value of the other, both missing = 0. **If `min` and `max` are missing for a knob** (hand-written file), SQN chooses a round range that contains value and default (as when taking over a number from the formula, `rangeFor`). Knob limits: −1,000,000 to 1,000,000, `min` < `max`, value and default lie within the range (otherwise `SQN-C011`/`SQN-C022`), name up to 14 characters. Exactly one name is stored; that the English user interface shows bundled names translated does not change the file (`SPEC-presetverwaltung` 3a). **Why the range is in the file:** The host sees knobs as 0..1 and maps linearly to `min`..`max`; without a range the same file would sound different in automation.
 
@@ -78,7 +78,7 @@ Rules of the nodes: `SPEC-formelsprache-v1.0.md`, section “Morph nodes and XY 
 
 **`xy`:** `x`, `y` (knob objects, default and value 0.5), `a`, `b`, `c`, `d` (sources, **either all four or none**, otherwise `SQN-F014`), `mix` as above. A pad without corners stores only the position (the formulas read `xy_x`, `xy_y`); this too is format 2, because an older program does not know these names.
 
-**Check on loading** (`validateDocument`, errors `SQN-C…`, next free numbers): source points to a slot or node that does not exist; a node reads itself or a node with a higher number. The rules that only the compiler checks (same unit, same shape, forward rule, `SQN-P036` to `SQN-P038`) are, like formula errors, **warnings of the slot/node, not a load error**: the patch loads, the node delivers 0. **Why:** The same as with formulas: a half-finished file should open and be repairable.
+**Check on loading** (`validateDocument`, errors `SQN-C025` and `SQN-C026`): source points to a slot or node that does not exist; a node reads itself or a node with a higher number. The rules that only the compiler checks (same unit, same shape, forward rule, `SQN-P036` to `SQN-P038`) are, like formula errors, **warnings of the slot/node, not a load error**: the patch loads, the node delivers 0. **Why:** The same as with formulas: a half-finished file should open and be repairable.
 
 Example (heartbeat in slot 1, siren in slot 2, slot 3 reads the morph):
 
@@ -103,7 +103,7 @@ Example (heartbeat in slot 1, siren in slot 2, slot 3 reads the morph):
 
 ## 3b. Node positions in the canvas (new in 1.2.1, package 8)
 
-**Status:** Approved (Maxx, 21.12.2026). The decision itself (the position is stored in the patch) is approved (SPEC-oberflaeche, decision 4); field name and form are the proposal.
+**Status:** Approved (Maxx, 21.12.2026). The decision itself (the position is stored in the patch) is in SPEC-oberflaeche, decision 4.
 
 Field `layout` (optional): an object, one entry per node, each `[x, y]` in canvas units (not pixels; zoom and panning of the view do not belong to the patch). Keys: `slot<id>` (the slot `id`, **not** the position, so that moving the slots does not change the positions), `morph1` to `morph4`, `xy`, `m1` to `m8`, `out` (the output). Example:
 
@@ -161,7 +161,12 @@ Rules of the blocks: `SPEC-bausteine-v0.1.md`, sections 4, 7 and 8. Here only ho
     "glide_time": 0,
     "pitch_bend_range": 2,
     "tuning_a4": 440,
-    "filter_type": 0
+    "filter_type": 0,
+    "master_gain_db": -6.020599913279624,
+    "limiter_ceiling_db": -1,
+    "patch_gain_db": 0,
+    "scale": 0,
+    "scale_root": 0
   },
   "slots": [
     {"id": 1, "role": "pitch", "formula": "k2 * exp(-(t * k3)^2)"},
@@ -170,10 +175,10 @@ Rules of the blocks: `SPEC-bausteine-v0.1.md`, sections 4, 7 and 8. Here only ho
     {"id": 4, "role": "shaper", "formula": "tanh(k1 * s3) / tanh(k1)", "oversample": 2}
   ],
   "knobs": {
-    "k1": {"value": 3, "default": 3},
-    "k2": {"value": 36, "default": 36},
-    "k3": {"value": 25, "default": 25},
-    "k4": {"value": 7, "default": 7}
+    "k1": {"value": 3, "default": 3, "min": 0, "max": 10},
+    "k2": {"value": 36, "default": 36, "min": 0, "max": 100},
+    "k3": {"value": 25, "default": 25, "min": 0, "max": 100},
+    "k4": {"value": 7, "default": 7, "min": 0, "max": 10}
   },
   "macros": {},
   "bindings": []
@@ -190,7 +195,7 @@ All fields in use: see `core/tests/patch-archive/v1/rich.sqnpatch` (meta, names,
 * **Which version is written (changed in 1.1.0, decision 10 of the formula language specification):** no longer “always the current one”, but the **smallest version that expresses the patch**: format 2 only if `morphs`, `xy` or `macroBindings` occur (format 3 and 4: see below) (`xy` is only written if position or corners differ from the default), otherwise format 1. **Why:** (a) All previous presets and archive files stay the same byte for byte when saved again (the rule “save, load, save is byte-identical” still applies), and (b) a patch without morph can still be opened in older programs.
 * **Why format 2 and not just an additional field:** The rule below (“additions do not raise it”) presupposes that an older program can ignore the field **without a change of sound**. A patch with morph would sound different in a 1.0 program (the node is missing), and on saving it would be lost. Therefore a 1.0 program reads format 2 as “newer than me” (`SQN-F010`, nothing is loaded). The data protection rule in section 7 then protects the bytes.
 * **Migration 2 → 3 (new in 1.2.0, package 11):** Version 3 is version 2 **plus effect settings** in `settings`. The migration changes **nothing**, it only raises the number. Every patch of versions 1 and 2 loads unchanged; the effects are off, the sound is bit-identical.
-* **Format 3 only with effects:** SQN writes version 3 exactly when **any** of the 19 effect settings differs from the default (also a control with the effect switched off). Otherwise it stays at 1 or 2. **Why:** A program without effects would omit the reverb and lose it on saving; therefore it reads format 3 as “newer than me” (`SQN-F010`). All factory presets have the effects off and stay the same byte for byte.
+* **Format 3 only with effects:** SQN writes version 3 exactly when **any** of the 19 effect settings differs from the default (also a control with the effect switched off). Otherwise it stays at 1 or 2. **Why:** A program without effects would omit the reverb and lose it on saving; therefore it reads format 3 as “newer than me” (`SQN-F010`). Patches without a changed effect setting stay the same byte for byte.
 * **Migration 3 → 4 (new in 1.3.0):** Version 4 is version 3 **plus `blocks`**. The migration changes **nothing**.
 * **Format 4 only with blocks:** SQN writes version 4 exactly when a slot formula calls a block whose copy is in the patch. An older program does not know the call and would lose the copy on saving; therefore it rejects the file with `SQN-F010`.
 * **Migration 4 → 5 (new in 1.4.0):** Version 5 is version 4 **plus the entry `filter_resonance`** in `macroBindings` **and the setting `start_phase`** (1.4.1). The migration changes **nothing**.
@@ -198,7 +203,7 @@ All fields in use: see `core/tests/patch-archive/v1/rich.sqnpatch` (meta, names,
 * **`languageVersion` 2** (language 2, `SPEC-formelsprache-v2.0.md`, section 9): is only written if a formula, a control formula or a **used** block copy calls one of the new names, otherwise it stays 1. In a file with `languageVersion` 1 the new names remain unknown, also in block copies (the slot reports `SQN-P043` with `SQN-P015`), until a new or changed formula uses them.
 * **New `languageVersion`:** error `SQN-F011`.
 * **When does `formatVersion` rise?** Only with a change that old programs would read wrongly (field renamed, meaning changed, new required field) **or that an older program cannot ignore without a change of sound** (morph, XY, since 1.1.0). **Additions** that do not change the sound (new optional field like meta, new setting with default value) do **not** raise it: older programs ignore them with a warning.
-* **Archive:** `core/tests/patch-archive/v1/` contains the first version 1 files together with `manifest.txt` (file name and render hash). The test loads **every** file there. Files are never deleted or changed; a new format version gets a folder `v2/` and does not change `v1/`. `v2/` contains, with 1.1.0, the first morph and XY files together with `manifest.txt`; `v3/` contains, with 1.2.0, a kick with all three effects (`effects-all-on.sqnpatch`); the test loads `v1/`, `v2/` **and** `v3/` and checks the render hash (it only covers the voices; the effects are checked by `sqn_effects_tests`). `v4/` contains, with 1.3.0, a patch with the three bundled blocks (`blocks.sqnpatch`), `v5/`, with 1.4.0, an acid line with bound resonance (`macro-resonance.sqnpatch`), with 1.4.1 additionally a pad with varying start (`start-phase.sqnpatch`).
+* **Archive:** `core/tests/patch-archive/v1/` contains the first version 1 files together with `manifest.txt` (file name and render hash). The test loads **every** file there. Files are never deleted or changed; a new format version gets a folder `v2/` and does not change `v1/`. `v2/` contains, with 1.1.0, the first morph and XY files together with `manifest.txt`; `v3/` contains, with 1.2.0, a kick with all three effects (`effects-all-on.sqnpatch`); the test loads every folder (`v1/` to `v5/` and `lang2/`) and checks the render hash (it only covers the voices; the effects are checked by `sqn_effects_tests`). `v4/` contains, with 1.3.0, a patch with the three bundled blocks (`blocks.sqnpatch`), `v5/`, with 1.4.0, an acid line with bound resonance (`macro-resonance.sqnpatch`), with 1.4.1 additionally a pad with varying start (`start-phase.sqnpatch`). `lang2/` contains patches with language version 2.
 
 ## 6. Unknown fields
 
@@ -280,9 +285,11 @@ std::string serializePatch(const Document&);                 // deterministic
 ParseResult parsePatch(std::string_view bytes);              // {ok, doc, errors, warnings}
 CommandResult Session::loadFromBytes(std::string_view, std::vector<Diagnostic>* warnings = nullptr);
 std::string Session::save() const;
+CommandResult Session::loadState(std::string_view, std::vector<Diagnostic>* warnings = nullptr);  // plugin and app
+std::string Session::saveState() const;
 ```
 
-The plugin (`src/plugin/PluginProcessor.cpp`) calls `save()` in `getStateInformation` and `loadFromBytes()` in `setStateInformation` (message thread; an empty block = new instance, keep the default patch). After loading, the document listener pushes the loaded values into the host parameters, without an undo step. The file selection of the user interface reads bytes, calls `loadFromBytes` and shows the error together with the help page. Details: `core/docs/commands.md`.
+The plugin (`src/plugin/PluginProcessor.cpp`) calls `saveState()` in `getStateInformation` and `loadState()` in `setStateInformation` (message thread; an empty block = new instance, keep the default patch). Both work like `save()` and `loadFromBytes()`, except that the state also carries the field `ai_unreleased` while the guard against AI changes nobody has heard is on (`SPEC-mcp-v0.1.md`); patch and preset files never have it. After loading, the document listener pushes the loaded values into the host parameters, without an undo step. The file selection of the user interface reads bytes, calls `loadFromBytes` and shows the error together with the help page. Details: `core/docs/commands.md`.
 
 ## 10. Decisions that Maxx should check
 

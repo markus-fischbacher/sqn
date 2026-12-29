@@ -132,7 +132,7 @@ Ordner: `~/Library/Klirrwerk/SQN/Presets/`, neben `Themes/`. Der Elternordner ko
 - Alle Texte aus Dateien sind Daten: Steuerzeichen entfernen, nur als reiner Text zeichnen, nie als Link oder Befehl.
 - Symbolischen Links zu Ordnern wird nicht gefolgt.
 
-**Favoriten:** `favourites.json` enthält nur eine Versionsnummer und eine Liste von Schlüsseln: `factory:<id>` oder `user:<Dateiname>`. Schreiben heißt: neu lesen, ändern, atomar ersetzen. So verliert eine zweite Instanz nichts, was die erste gerade gespeichert hat. Ist die Datei unlesbar, wird sie vor dem ersten Schreiben in `favourites.bad.json` umbenannt, nicht überschrieben. Schlüssel ohne Datei bleiben stehen (die Datei kann zurückkommen).
+**Favoriten:** `favourites.json` enthält nur eine Versionsnummer und eine Liste von Schlüsseln: `factory:<id>` oder `user:<Dateiname>`. Schreiben heißt: neu lesen, ändern, atomar ersetzen. So verliert eine zweite Instanz nichts, was die erste gerade gespeichert hat. Ist die Datei unlesbar, wird sie vor dem ersten Schreiben in `favourites.bad.json` umbenannt, nicht überschrieben. Schlüssel ohne Datei bleiben stehen (die Datei kann zurückkommen). **So gebaut (Stand 29.12.2026):** Beim Schreiben sperrt SQN die leere Datei `favourites.lock` daneben, damit auch zwei Programme nacheinander schreiben. Gibt es `favourites.bad.json` schon, heißt die nächste Sicherung `favourites.bad.2.json` und so weiter.
 
 **Änderungen von außen:** Solange der Browser offen ist, prüft SQN den Ordner etwa einmal je Sekunde (Name, Größe, Zeitstempel), wie beim Theme-Manager. Beim Öffnen wird immer geprüft. Verschwindet oder ändert sich die Datei des gerade geladenen Presets, bleibt der Klang unverändert. Der Name bekommt die Marke „geändert“, und Speichern fragt nach, statt still die fremde Änderung zu überschreiben.
 
@@ -141,6 +141,8 @@ Ordner: `~/Library/Klirrwerk/SQN/Presets/`, neben `Themes/`. Der Elternordner ko
 Der Preset-Name in der Kopfzeile öffnet den Browser als Ebene über dem ganzen Editor (wie Hilfe und Vorlagen-Auswahl). Er ersetzt das heutige Menü (`src/plugin/PluginEditor.cpp:1338-1349`) und ist in Einfach- und Experten-Ansicht derselbe.
 
 **Kopfzeile:** `◀` Preset-Name `▶`. Bei 800×500 ist für den Namensknopf heute 120 Punkte Platz (`PluginEditor.cpp:356`). Die Pfeile sind je mindestens 18 Punkte breit, der Name wird gekürzt, der Tooltip zeigt ihn ganz. Ob die Pfeile ohne Verschieben anderer Elemente passen, entscheidet der Layout-Test.
+
+**So gebaut (Stand 29.12.2026):** Die Pfeile (je 18 Punkte) sitzen innerhalb des Platzes für den Preset-Namen, sonst verschiebt sich nichts. Der Platz ist zusammen mit den Pfeilen 120 Punkte unter 960×600, 128 Punkte ab 960×600 und 190 Punkte ab 1200 Punkten Breite.
 
 **Aufbau bei 800×500 (entschieden V7):**
 
@@ -156,6 +158,8 @@ Tags:      [▾ 2 gewählt]
 ```
 
 „Mehr“ enthält: Umbenennen, In den Papierkorb, Ordner öffnen, Importieren, Als Datei exportieren, Patch-Datei laden, Vorlagen und ganze Klänge.
+
+**So gebaut (Stand 29.12.2026):** Oben stehen außerdem der Titel „Presets“ und der Knopf „?“ (Hilfe). Unten stehen neben den gezeigten Knöpfen „Zurück zum Original“, „A“, „B“ und der Kopier-Knopf („A → B“ bzw. „B → A“), unter den Details „Als Favorit merken“ bzw. „Favorit entfernen“. Der letzte Eintrag in „Mehr“ heißt „Vorlagen und Instrumente …“ und öffnet die Start-Auswahl. In der Experten-Ansicht folgt „Bibliothek …“, dort stehen die ganzen Klänge.
 
 **Liste und Suche:**
 
@@ -177,7 +181,7 @@ Tags:      [▾ 2 gewählt]
 - **A/B (entschieden V9):** zwei Plätze je Instanz, nur im Speicher. Beim Start sind A und B gleich. Umschalten merkt den aktuellen Stand im verlassenen Platz (mit Name und Original) und lädt den anderen als `SetPatch`. „A nach B kopieren“ gleicht an. Das DAW-Projekt speichert nur den hörbaren Stand.
 - **Initialisieren:** lädt `factory/init` (derselbe Klang wie eine neue Instanz) als `SetPatch`, ohne Rückfrage. Ergebnis hat keinen Ursprung: „Speichern“ wird zu „Speichern unter“.
 
-**Nach dem Neuladen eines Projekts** ist nur der Patch da: `getStateInformation` schreibt genau die Patch-Bytes (`src/plugin/PluginProcessor.cpp:574-579`). Ursprung, Original und A/B fehlen. **(entschieden V10)** Trägt der geladene Zustand den Namen genau eines Presets, ist dieses der Ursprung. Original ist dann die Datei, die Marke ergibt sich aus dem Vergleich. Sonst ist der geladene Stand das Original und hat keinen Ursprung.
+**Nach dem Neuladen eines Projekts** ist nur der Patch da: `getStateInformation` schreibt genau die Patch-Bytes (`src/plugin/PluginProcessor.cpp:574-579`). Ursprung, Original und A/B fehlen. **(entschieden V10)** Trägt der geladene Zustand den Namen genau eines Presets, ist dieses der Ursprung. Original ist dann die Datei, die Marke ergibt sich aus dem Vergleich. Sonst ist der geladene Stand das Original und hat keinen Ursprung. **Ergänzt (Stand 29.12.2026):** Seit Phase 4 kann der Zustand hinter den Patch-Feldern zusätzlich den Vermerk `ai_unreleased` tragen: Der Klang stammt von der KI und ist noch nicht behalten (`SPEC-mcp`). Am Klang ändert der Vermerk nichts, und Preset-Dateien bekommen ihn nicht.
 
 ## 7. Speichern, Umbenennen, Löschen
 
@@ -234,7 +238,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 
 **Reglerwerte:** Die alten Stimmen während der 10 ms auf ihren alten Werten festzuhalten ist damit nicht nötig. Der Test prüft, dass nichts knackt.
 
-**Formel-Änderungen beim Tippen** bleiben wie heute: Eine gehaltene Note behält ihre alte Formel, neue Anschläge nehmen die neue. Regler- und Macro-Werte gelten weiter für alle Stimmen gemeinsam, also auch für die alte Formel. Eine Sache ändert sich: **Eine neuere Fassung wartet nie auf eine alte Note.** Heute hält die Engine höchstens einen alten Patch, und solange eine Stimme ihn benutzt, bleibt jede weitere Fassung liegen (`core/src/engine.cpp`, `pickUpPatches`). Wer bei gehaltener Note zweimal ändert, hört beim zweiten Mal nichts Neues, auch nicht bei neuen Noten. Diese Wartekette wird behoben. Wie genau, wird beim Bauen festgelegt.
+**Formel-Änderungen beim Tippen** bleiben wie heute: Eine gehaltene Note behält ihre alte Formel, neue Anschläge nehmen die neue. Regler- und Macro-Werte gelten weiter für alle Stimmen gemeinsam, also auch für die alte Formel. Eine Sache ändert sich: **Eine neuere Fassung wartet nie auf eine alte Note.** Heute hält die Engine höchstens einen alten Patch, und solange eine Stimme ihn benutzt, bleibt jede weitere Fassung liegen (`core/src/engine.cpp`, `pickUpPatches`). Wer bei gehaltener Note zweimal ändert, hört beim zweiten Mal nichts Neues, auch nicht bei neuen Noten. Diese Wartekette wird behoben. Wie genau, wird beim Bauen festgelegt. **Erledigt (23.12.2026, `PLAN-phase3.md`, Paket 7a):** Formel-Änderungen warten nicht mehr auf alte Noten; die Funktion `pickUpPatches` gibt es nicht mehr.
 
 **Reihenfolge:** Das ist Arbeit im Kern, mit eigenem Test, und kommt **vor** der Würfel-Oberfläche und dem Preset-Browser (`PLAN-phase3.md`, Paket 7a).
 
@@ -271,7 +275,7 @@ Diese Regel steht nur hier. Die Würfel-Spec verweist darauf.
 - **Nummern sind für immer:** neue Presets nur hinten, nichts umsortieren oder löschen. Ein zurückgezogenes Preset behält seinen Platz. Ein Test vergleicht die Liste mit einer abgelegten Datei, wie `core/tests/host_param_ids.txt`.
 - **Reihenfolge (25.12.2026):** 1 bis 4 sind Kick, Bass, Arp, Pad. Danach folgen die 30 Presets der Bank, nach Kategorie wie im Browser (Abschnitt 3), in der Kategorie in der Reihenfolge von `presets/factory/bank.json` (Programme 5 bis 34). Ab der ersten Beta ist diese Reihenfolge für Hosts eingefroren. Am 28.12.2026 kamen 65 Presets dazu (Programme 35 bis 99), untereinander wieder nach Kategorie, in der Kategorie in der Reihenfolge der Hörmappe (nach Namen). Sie sind in keiner Beta enthalten, die Reihenfolge wird mit der nächsten Veröffentlichung fest. Weitere Presets kommen ans Ende, auch wenn ihre Kategorie weiter vorne steht. Der Browser sortiert unabhängig davon.
 - **Mehr als 127 Werks-Presets (Entscheidung Maxx, 28.12.2026, noch nicht gebaut):** Die Bank darf mehr als 127 Werks-Presets haben. Die DAW-Liste bleibt bei 128 Plätzen; Presets ohne Platz darin stehen nur im Preset-Browser von SQN. Stand 29.12.2026: 99 Werks-Presets, 28 Programmplätze sind frei, und `core/tests/preset_test.cpp` verlangt noch weniger als 128.
-- **Programm 0 heißt „Aktueller Klang“** und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
+- **Programm 0 heißt „Aktueller Klang“** (bei anderer Systemsprache als Deutsch „Current sound“) und tut nichts. Es ist auch der Stand nach neuer Instanz und nach dem Laden eines Projekts. **Warum:** Manche Hosts rufen nach dem Laden noch eine Programmwahl auf (**Annahme**, Test H2), die den gespeicherten Klang sonst überschriebe.
 - **Feste Länge (entschieden V18):** Die Liste hat immer 128 Plätze: Programm 0, danach die Werks-Presets, der Rest ist frei und tut nichts. **Warum:** Wüchse die Liste von 30 auf 100, verschöbe sich bei VST3 die Umrechnung, und eine aufgezeichnete Automation von „Program“ wählte ein anderes Preset. Preis: leere Einträge in der DAW.
 - `setCurrentProgram` und `setStateInformation` können von einem anderen Thread kommen. Geladen wird immer auf dem Message-Thread; der Aufrufer wartet darauf höchstens 2 s und kehrt sonst zurück. Das Laden folgt, sobald der Message-Thread frei ist; bis dahin spielt der alte Klang, und Speichern liefert das zuletzt Geladene. **Warum:** Wartet der Host selbst auf den Aufrufer, hingen sonst beide für immer. Eine Programmwahl ist ein `SetPatch` mit denselben Regeln wie im Browser, ein Rückgängig-Schritt.
 - Lädt Du in SQN ein Werks-Preset, meldet SQN dessen Nummer (`programChanged`), bei eigenen Presets die 0.

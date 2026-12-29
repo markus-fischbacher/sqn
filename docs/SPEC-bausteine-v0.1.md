@@ -10,7 +10,7 @@ Ein **Baustein** ist eine fertige, benannte Formel mit Beschreibung. Du rufst ih
 
 Bausteine sind Dateien und stehen nicht im Code. **Warum:** Das Science-Pack wächst ohne neue Plugin-Version, und Du kannst eigene Bausteine in einen Ordner legen.
 
-Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und später der MCP-Server.
+Dieselben Dateien nutzen Oberfläche, Würfel, Presets, Hilfe und der MCP-Server. *(Stand 29.12.2026: Der Würfel nutzt noch keine Bausteine, `SPEC-wuerfel`, Entscheidung W7.)*
 
 **Abgrenzung:**
 
@@ -108,7 +108,7 @@ Du wählst einen Slot und klickst auf einen Baustein, der zu seiner Rolle passt.
 
 Regler, die nach dem Ersetzen niemand mehr liest, behalten Wert und Name. **Warum:** Die DAW kann Automation darauf haben, und das Plugin weiß das nicht sicher.
 
-Ein von Hand getippter Aufruf belegt keine Regler. Schreibst Du `heartbeat(1.25, 0.035)`, bekommen die Zahlen Regler wie jede getippte Konstante.
+Ein von Hand getippter Aufruf belegt keine Regler. Schreibst Du `heartbeat(1.25, 0.035)`, bleiben die Zahlen wie jede getippte Konstante Zahlen: Zum Regler werden sie erst auf Wunsch (Rechtsklick). *(Korrigiert am 29.12.2026 nach der Entscheidung Maxx vom 24.12.2026 in `PLAN.md`: Eine getippte Zahl wird nicht von selbst zum Regler.)*
 
 ## 7. Gespeicherte Patches, wenn sich ein Baustein ändert
 
@@ -118,10 +118,11 @@ Ein von Hand getippter Aufruf belegt keine Regler. Schreibst Du `heartbeat(1.25,
 
 ```json
 "blocks": {
-  "heartbeat": {"version": 1, "params": ["rate", "width"], "formula": "…", "maxFrequencyHz": 400}
+  "heartbeat": {"version": 1, "params": ["rate", "width"], "formula": "…", "maxFrequencyHz": 400, "roles": ["amp"]}
 }
 ```
 
+- `roles` sind die Rollen des Bausteins. Das Feld steht nicht da, wenn alle Rollen erlaubt sind *(ergänzt am 29.12.2026)*.
 - Gerechnet wird immer mit der Kopie im Patch.
 - Ist in der Bibliothek eine neuere Version, zeigt der Slot einen Hinweis mit „Aktualisieren“ (ein Befehl, rückgängig machbar). Nie von selbst.
 - Fehlt der Baustein in der Bibliothek, klingt der Patch trotzdem.
@@ -178,16 +179,17 @@ Ein Modul im Kern (ohne JUCE), Arbeitsname `BlockLibrary`:
 | --- | --- |
 | `list(filter: role, category)` | Kennung, Version, Namen, Tooltip, Rollen, Herkunft (mitgeliefert oder eigen) |
 | `get(id)` | die ganze geprüfte Definition |
-| `makeInsertCommand(document, slot, id, knobNames)` | den `Batch` aus Abschnitt 6, oder einen Fehler |
+| `makeInsertCommand(document, slot, id, knobNames, updateVersions)` | den `Batch` aus Abschnitt 6, oder einen Fehler. `updateVersions`: die Antwort „Ja“ auf die Frage nach der anderen Version |
+| `newerVersion(document, slot)`, `makeUpdateCommand(document, id)` | den Hinweis und den Befehl für „Aktualisieren“ (Abschnitt 7) *(ergänzt am 29.12.2026)* |
 | `diagnostics()` | alle Meldungen beim Laden |
 
-- Der Würfel nutzt `list` und `makeInsertCommand`.
+- Der Würfel soll `list` und `makeInsertCommand` nutzen, sobald er Bausteine verwendet (ab Würfel-Version 2, `SPEC-wuerfel`, W7). *(Stand 29.12.2026: Heute nutzt er keine.)*
 - Referenz, Tooltips und Editor-Hilfe für Bausteine entstehen aus diesen Dateien (eine Quelle, wie bei `functions.json`).
 - Der **MCP-Server** (`SPEC-mcp-v0.1.md`, freigegeben am 23.12.2026) ruft dieselben vier Aufrufe auf. Er nennt Bausteine nur über die `id`, nie über Pfade. Änderungen laufen als Befehl mit Patch-Revision. Der Server selbst wird hier nicht festgelegt.
 
 ## 12. Drei Beispiele
 
-Die eingesetzten Formeln wurden am 23.12.2026 mit `sqn_render` in Test-Patches gerechnet (klingend). Die Dateien selbst kann erst der neue Loader prüfen.
+Die eingesetzten Formeln wurden am 23.12.2026 mit `sqn_render` in Test-Patches gerechnet (klingend). Die Dateien selbst kann erst der neue Loader prüfen. *(Stand 29.12.2026: Alle drei liegen in `blocks/`, und der Loader prüft sie.)*
 
 `heartbeat.sqnblock` (aus der Vorlage „Heartbeat“; `wrapdist` ist der Abstand auf einem Kreis, damit am Ende jeder Runde nichts springt):
 

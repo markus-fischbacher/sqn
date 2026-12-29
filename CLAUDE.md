@@ -8,7 +8,7 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 - The owner (Maxx) has strong C++ skills but no math/DSP background. Explain math in plain words and always say why a rule exists.
 - Talk to Maxx in German. Code, comments, commit messages, README, CONTRIBUTING, issue templates and MCP texts are English.
 - Specifications and developer docs (formula language, block format, MCP) are written in German, because Maxx reviews and approves them. The German version is authoritative. Translate to English only when needed, at the latest before the first public release.
-- Plan first: do not start implementing a phase before its gate in `PLAN.md` is understood. Phase 0 is measurements and prototypes only.
+- Plan first: do not start implementing a phase before its gate in `PLAN.md` is understood. Current phase: 5 (release), see `docs/PLAN-phase5.md`.
 - Build and test locally before every push or PR. CI on GitHub runs afterwards.
 - No outside contributions (no contributor agreement yet). Do not add code from other projects without checking its license.
 
@@ -16,9 +16,9 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 
 - Name: **Sine Qua Non**, abbreviation **SQN**, bundle ID `com.klirrwerk.sqn`. Always show the name with the addition "Formel-Synthesizer" (en: "formula synthesizer") where users first see it.
 - VST3 plus AU (Mac), plus a standalone app and three own effects. JUCE, C++.
-- Targets: macOS **Apple Silicon only** (no Intel, no Universal Binary, no Rosetta), Windows (tested on the cheap Windows notebook). Linux is only built, not supported.
-- Windows tests are deferred for now (decision 2026-12-19); focus on Apple Silicon. Windows stays a target.
-- Hosts that must work first: Ableton Live and Logic Pro. Test in Live during a phase, add Logic at the end of each phase (before the gate counts as passed).
+- Targets: macOS **Apple Silicon only** (no Intel, no Universal Binary, no Rosetta), Windows (later; 1.0 is Mac only, Windows ships as a marked preview, decision 2026-12-27). Linux is only built, not supported.
+- Windows tests on the cheap Windows notebook are deferred for now (decision 2026-12-19); focus on Apple Silicon. Windows stays a target.
+- Hosts that must work first: Ableton Live and Logic Pro. Test in Live during a phase, add Logic at the end of each phase (before the gate counts as passed). Exception: the Logic tests of phase 3 and the Live rows 2.1, 3.4 and 3.7 were skipped and stay "not tested" (decision 2026-12-27).
 - Licence: AGPLv3, public repo in the personal GitHub account `markus-fischbacher` (no organization). The preset bank is under the AGPLv3 too (decision 2026-12-24).
 - No AI code in the synth, no network requests, no API keys. AI access only through the MCP server (off by default).
 - No automatic update check in v1. No telemetry.
@@ -39,7 +39,7 @@ This file only holds the fixed rules. If the two disagree, ask Maxx and then fix
 - `-ffp-contract=off`, no fast-math, no `-march=native`. The x86 baseline is fixed in Phase 0.
 - Plugin IDs are frozen before the first beta: AU manufacturer `Klrw`, AU plugin `Sqn1`, fixed VST3 class ID.
 - Windows signing: unsigned beta with a SmartScreen note. Apply to SignPath Foundation after the first release.
-- macOS signing: ad-hoc only, not notarized, until Maxx decides about a paid Apple Developer account (at the latest before Phase 5); betas ship with an install note.
+- macOS signing: betas are ad-hoc signed, not notarized, and ship with an install note. Maxx buys a paid Apple Developer account before 1.0 (decision 2026-12-27).
 - A long run (8 h) is only tested locally when needed. It is not a gate criterion.
 
 ## UI and docs

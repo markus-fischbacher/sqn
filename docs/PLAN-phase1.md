@@ -1,6 +1,6 @@
 # SQN – Plan für Phase 1 „Kern-Synth“
 
-19.12.2026 · Status: Entwurf zum Review
+19.12.2026 · Status: abgeschlossen, Gate bestanden am 20.12.2026 (siehe „Stand 20.12.2026“)
 
 Dieser Plan konkretisiert Phase 1 aus `docs/PLAN.md`. Er erfindet keine neuen Produktentscheidungen. Wo der Plan etwas offen lässt, steht es unter „Entscheidungen, die du unterwegs triffst“. Gilt wie immer nur für Apple Silicon, Windows bleibt zurückgestellt (Entscheidung 19.12.2026).
 
@@ -58,7 +58,7 @@ Bitte prüfen. Jede Entscheidung ist änderbar, die Fundstelle steht dabei.
 - ~~Die **Kosten-Gewichte** auf einem ruhigen Rechner noch einmal messen~~ **erledigt in Phase 2, Paket 13** (dreimal `sqn_bench --cost-check`, Abweichung höchstens etwa 5 % gegen die Tabelle, Gewichte unverändert; `core/README.md`).
 - ~~**`-Wconversion`-Aufräumen** im Kern.~~ **erledigt in Phase 2, Paket 13** (`-Wconversion -Wsign-conversion` für alle Kern-Ziele, Index-Hilfe `uz()` in `sqn/index.h`).
 - ~~**Fuzzing erweitern** um Stimmen-Modi und Ereignisse~~ **erledigt in Phase 2, Paket 13** (`checkEvents`, `core/fuzz/README.md`).
-- **Oberflächentexte** in eine Tabelle (heute stehen die Texte als `tr(de, en)` im Code, Phase 2 braucht eine Quelle).
+- ~~**Oberflächentexte** in eine Tabelle (damals standen die Texte als `tr(de, en)` im Code).~~ **erledigt in Phase 2, Paket 4** (#70).
 
 ## Ziel und Gate
 
@@ -199,7 +199,7 @@ Weiter gilt: Jedes Paket ist ein oder mehrere PRs, Sonnet-Threads bauen, der Hau
 3. **Prototyp-Code übernehmen oder neu schreiben** (jetzt, vor Paket 2): Empfehlung „übernehmen und härten“, weil er 20 405 Prüfungen, Block-Unabhängigkeit und einen gemessenen Oversampler mitbringt.
 4. **Dateiformat für Patches und Presets** (Paket 7): Der Plan nennt es als offenen Punkt (Parameter, Rollen, Tooltip, Version). Das Patch-Format ist Pflicht in Phase 1, das Baustein-Format erst Phase 3. Ich schlage vor, das Patch-Format zuerst als kurze deutsche Spezifikation zur Freigabe vorzulegen.
 5. **Latenz 0 und die 3 bis 5 Samples Verzögerung der Oversampling-Filter** (Paket 4) – **entschieden: Latenz 0 ohne Meldung** (gemessen unter 0,1 ms). Zur Wahl stand: Als „Latenz 0“ ohne Meldung akzeptieren, oder die Zahl fest melden, oder die Filter strenger minimalphasig machen. Der Plan hat Latenz 0 entschieden, die genaue Auslegung ist offen.
-6. **Qualitätsstufen:** Plan: Live (2×), Standard (4×), Hoch (8×). Entschieden ist, dass die Stufe die Latenz nie ändert. Offen: ob alle drei schon in Phase 1 als Schalter sichtbar sind oder nur der Standard.
+6. **Qualitätsstufen:** Plan: Live (2×), Standard (4×), Hoch (8×). Entschieden ist, dass die Stufe die Latenz nie ändert. Offen: ob alle drei schon in Phase 1 als Schalter sichtbar sind oder nur der Standard. **Entschieden (24.12.2026): eine Qualitätsstufe, keine Stufen** (`PLAN.md`).
 7. **Offene Punkte des Plans, die Phase 1 berühren:** „Größe des Parameter-Pools“ (64 bleiben, messen an echten Patches), „Standard-Oversampling und ob 32 Stimmen laufen“ (teils entschieden, auf dem M3 gemessen).
 8. **Patch-Tausch und Blockgrenzen** (Paket 4) – **entschieden: ausgenommen und beschrieben** (ein Tausch ohne Umbau am Block-Ablauf lässt sich nicht an einen Sample binden, er kommt aus der Oberfläche).
 

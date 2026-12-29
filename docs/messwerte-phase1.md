@@ -1,5 +1,7 @@
 # Messwerte Phase 1 (Paket 10, erster Teil)
 
+*Hinweis 29.12.2026: Messstand vom 20.12.2026; neuere Messungen zu Leistung und Stabilität stehen in [messwerte-phase5.md](messwerte-phase5.md).*
+
 Stand: 2026-12-20, Apple clang 21, arm64, Release. Alle Zahlen kommen aus `sqn_render` und `sqn_measure_tests`.
 Aliasing-Grenze: **entschieden am 20.12.2026: 4× reicht, kein 60-dB-Ziel** (Hörtest). Der Test schützt nur vor Verschlechterung. Bei der Hörmappe-Messung (anderer Melodie-Sweep) liegt der schlechteste Fall bei 4× −49,3 dB, 8× −64,7 dB.
 

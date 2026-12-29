@@ -1,5 +1,7 @@
 # Handoff: interpreter prototype (state 2026-12-19)
 
+> **Historical (noted 2026-12-29):** the state, open points and next steps below are those of Phase 0. Current plan: [`docs/PLAN.md`](../../docs/PLAN.md).
+
 > Moved to `core/` on 2026-12-19 (Phase 1, package 2a): library in `core/include/sqn/` + `core/src/`, tests `core/tests/` (target `sqn_core_tests`), bench `core/bench/`, tools `core/tools/`. Older paths in this file refer to `prototypes/interpreter/`. Only `app/` stays here.
 
 Short note for the next session (for example Claude Code on Maxx's Mac) on where this work stands.

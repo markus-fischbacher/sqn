@@ -1,5 +1,7 @@
 # Messwerte Phase 2
 
+*Hinweis 29.12.2026: Messstand vom 21.12.2026; neuere Messungen zu Leistung und Stabilität stehen in [messwerte-phase5.md](messwerte-phase5.md).*
+
 Stand: 21.12.2026, Apple clang 21, arm64, Release, Apple M3 Pro. Zahlen aus `sqn_bench --cost-effects`, `sqn_effects_tests` und `sqn_host_tests`.
 
 ## Effekte (Paket 11)
